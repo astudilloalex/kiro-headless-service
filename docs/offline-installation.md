@@ -17,15 +17,15 @@ Replace the service image below with a published **bootstrap** release newer tha
 
 ```sh
 export KHS_IMAGE=ghcr.io/OWNER/REPO:vX.Y.Z
-export PG_IMAGE=docker.io/library/postgres:17.11-bookworm@sha256:839fbb5a4942a7758dd93e18b42ea5649807491a0545b5eeeb8f0b8bb11857a5
+export PG_IMAGE=docker.io/library/postgres:19.0-bookworm@sha256:f8b826440669ad283328d2ac8326682539eddd91867904ad5abf4ec19269d241
 podman pull "$KHS_IMAGE"
 podman pull "$PG_IMAGE"
-podman tag "$PG_IMAGE" localhost/khs-postgres:17.11-bookworm
+podman tag "$PG_IMAGE" localhost/khs-postgres:19.0-bookworm
 mkdir -p runtime-cache
 podman run --rm --userns=keep-id:uid=10001,gid=10001 --user 10001:10001 \
   -v "$PWD/runtime-cache:/var/lib/kiro:z" "$KHS_IMAGE" prepare-runtime
 podman save --format oci-archive -o service.oci.tar "$KHS_IMAGE"
-podman save --format oci-archive -o postgres.oci.tar localhost/khs-postgres:17.11-bookworm
+podman save --format oci-archive -o postgres.oci.tar localhost/khs-postgres:19.0-bookworm
 tar -czf runtime-cache.tar.gz -C runtime-cache .
 sha256sum service.oci.tar postgres.oci.tar runtime-cache.tar.gz > SHA256SUMS
 ```
@@ -65,7 +65,7 @@ image selected during preparation. Start with the imported cache mounted read-on
 cat > compose.imported-postgres.yaml <<'YAML'
 services:
   postgres:
-    image: localhost/khs-postgres:17.11-bookworm
+    image: localhost/khs-postgres:19.0-bookworm
 YAML
 podman compose -f compose.yaml -f compose.podman.yaml -f compose.offline.yaml \
   -f compose.imported-postgres.yaml \
@@ -79,6 +79,13 @@ External PostgreSQL uses compose.external.yaml as its base and omits the Postgre
 archive and compose.imported-postgres.yaml. After changing the release, import its matching
 architecture cache and recreate the containers. Never copy a populated PostgreSQL data
 volume between live servers.
+
+The bundled PostgreSQL 19 image persists data under `/var/lib/postgresql/19/docker`.
+Compose mounts the named volume at `/var/lib/postgresql`. If upgrading a bundled 17
+installation, drain jobs and back up the 17 database first. Assign a fresh named volume
+to the Compose `postgres` volume, start only PostgreSQL 19, restore and verify the data,
+then start migrations, API and worker. Keep the 17 volume for rollback. External deployments
+connect directly to the database managed by the DBA. [PostgreSQL upgrade policy](https://www.postgresql.org/support/versioning/)
 
 The offline worker never attempts to fetch Kiro. Missing, wrong-release or corrupt caches
 produce KIRO_RUNTIME_CACHE_MISSING/INVALID before accepting work. Cache verification does not

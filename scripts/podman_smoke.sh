@@ -41,8 +41,8 @@ podman run --rm --userns=keep-id:uid=10001,gid=10001 --user 10001:10001 \
 export POSTGRES_DB=kiro POSTGRES_USER=kiro
 podman run -d --name "${task_prefix}-pg" --network "$task_network" \
   -e POSTGRES_PASSWORD -e POSTGRES_USER -e POSTGRES_DB \
-  -v "$task_volume:/var/lib/postgresql/data:Z" \
-  docker.io/library/postgres:17.11-bookworm@sha256:839fbb5a4942a7758dd93e18b42ea5649807491a0545b5eeeb8f0b8bb11857a5 >/dev/null
+  -v "$task_volume:/var/lib/postgresql:Z" \
+  docker.io/library/postgres:19.0-bookworm@sha256:f8b826440669ad283328d2ac8326682539eddd91867904ad5abf4ec19269d241 >/dev/null
 for task_attempt in $(seq 1 60); do
   if podman exec "${task_prefix}-pg" pg_isready -h 127.0.0.1 -U kiro -d kiro >/dev/null 2>&1; then break; fi
   if [ "$task_attempt" -eq 60 ]; then exit 1; fi

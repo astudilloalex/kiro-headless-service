@@ -9,7 +9,7 @@ uv run mypy src
 uv run pytest -q
 ```
 
-For integration, start a dedicated PostgreSQL 17 database, set `KHS_DATABASE_URL` and
+For integration, start a dedicated PostgreSQL 19 database, set `KHS_DATABASE_URL` and
 `TEST_DATABASE_URL` to its `postgresql+psycopg://` URL, run `uv run alembic upgrade head`,
 then `uv run pytest -q`. Integration fixtures TRUNCATE all service tables.
 Run `uv run alembic check` to detect model/migration drift. Migrations are immutable snapshots.

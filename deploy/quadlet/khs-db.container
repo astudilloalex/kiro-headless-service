@@ -5,11 +5,11 @@ DefaultDependencies=false
 Description=PostgreSQL for Kiro Headless Service
 
 [Container]
-Image=localhost/khs-postgres:17.11-bookworm
+Image=localhost/khs-postgres:19.0-bookworm
 Pull=never
 Network=khs-private.network
 NetworkAlias=postgres
-Volume=khs-pgdata.volume:/var/lib/postgresql/data
+Volume=khs-pgdata.volume:/var/lib/postgresql
 EnvironmentFile=%h/.config/kiro-headless/postgres.env
 HealthCmd=pg_isready -h 127.0.0.1 -U kiro -d kiro
 HealthInterval=5s

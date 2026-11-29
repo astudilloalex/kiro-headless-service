@@ -1,6 +1,6 @@
 # Instalar Kiro Headless Service con Podman Quadlet en un servidor air-gapped
 
-Esta guía despliega la API y el worker como servicios **rootless** de systemd. Si ya tienes un servidor PostgreSQL, empieza por la [instalación con PostgreSQL externo](podman-quadlet-postgresql-externo.md). La variante local incluye PostgreSQL 17 en Podman. Ambas preparan el paquete en una máquina conectada, cargan las imágenes desde disco en destino y admiten la caché de Kiro CLI en modo `offline`. Los comandos usan Bash.
+Esta guía despliega la API y el worker como servicios **rootless** de systemd. Si ya tienes un servidor PostgreSQL, empieza por la [instalación con PostgreSQL externo](podman-quadlet-postgresql-externo.md). La variante local incluye PostgreSQL 19 en Podman. Ambas preparan el paquete en una máquina conectada, cargan las imágenes desde disco en destino y admiten la caché de Kiro CLI en modo `offline`. Los comandos usan Bash.
 
 | Entorno | Modo | Prueba de aceptación |
 |---|---|---|
@@ -49,8 +49,8 @@ modo_pg=${KHS_POSTGRES_MODE:-local}
 [[ $modo_pg == local || $modo_pg == external ]] || { echo 'KHS_POSTGRES_MODE debe ser local o external' >&2; exit 1; }
 rev=$(git rev-parse HEAD)
 app="localhost/khs-release:git-$rev"
-pg=docker.io/library/postgres:17.11-bookworm@sha256:839fbb5a4942a7758dd93e18b42ea5649807491a0545b5eeeb8f0b8bb11857a5
-pg_local=localhost/khs-postgres:17.11-bookworm
+pg=docker.io/library/postgres:19.0-bookworm@sha256:f8b826440669ad283328d2ac8326682539eddd91867904ad5abf4ec19269d241
+pg_local=localhost/khs-postgres:19.0-bookworm
 stage=$(mktemp -d)
 out="$HOME/khs-paquetes/$rev-$(uname -m)-$modo_pg"
 mkdir -p "$out" "$stage/runtime-cache"
@@ -130,7 +130,8 @@ podman load -i "$bundle/service.oci.tar"
 podman tag "$(cat "$bundle/service.id")" localhost/khs-service:offline
 if [[ $modo_pg == local ]]; then
   podman load -i "$bundle/postgres.oci.tar"
-  podman tag "$(cat "$bundle/postgres.id")" localhost/khs-postgres:17.11-bookworm
+  pg_local=$(sed -n 's/^Image=//p' "$bundle/quadlet/khs-db.container")
+  test "$(podman image inspect --format '{{.Id}}' "$pg_local")" = "$(cat "$bundle/postgres.id")"
 fi
 cp -a "$bundle/runtime-cache/." "$base/runtime-cache/"
 podman run --rm --pull=never --network=none --userns=keep-id:uid=10001,gid=10001 \
@@ -309,12 +310,33 @@ podman exec -i systemd-khs-db pg_restore --exit-on-error --no-owner \
 
 Después de apuntar la aplicación a la base correcta, repite `daemon-reload`, el arranque y las comprobaciones de salud. En modo real, verifica también una respuesta del proveedor.
 
+### Migrar un volumen local de PostgreSQL 17 a 19
+
+Si el servidor externo ya ejecuta PostgreSQL 19, continúa con su guía de conexión. Este procedimiento corresponde a una base instalada anteriormente con el Quadlet local de PostgreSQL 17. La imagen 19 monta el volumen en `/var/lib/postgresql` y crea el clúster en `19/docker`. Los datos de la versión 17 requieren una restauración lógica o `pg_upgrade`. [Actualizaciones de versión mayor](https://www.postgresql.org/support/versioning/) · [Directorio de datos de la imagen oficial](https://github.com/docker-library/docs/blob/master/postgres/README.md#pgdata)
+
+1. Drena la cola y realiza el respaldo del paso 8 con PostgreSQL 17 todavía activo. Conserva el paquete anterior, sus credenciales y su volumen. Anota la cantidad de trabajos o los identificadores que verificarás tras restaurar. La API, el worker y la migración deben permanecer detenidos durante el cambio.
+2. Detén la base y su unidad de volumen con `systemctl --user stop khs-db.service khs-pgdata-volume.service`. Importa el paquete local de PostgreSQL 19 e instala sus Quadlets como en los pasos 3 y 5. Espera a restaurar los datos antes de arrancar la aplicación.
+3. Asigna un **volumen nuevo y vacío** a la base 19. Este ejemplo usa `khs-pgdata-19`. Comprueba primero con `podman volume ls` que ese nombre esté libre. Conserva este ajuste al actualizar.
+
+```bash
+install -d -m 700 "$units/khs-pgdata.volume.d"
+printf '[Volume]\nVolumeName=khs-pgdata-19\n' > "$units/khs-pgdata.volume.d/30-pg19.conf"
+systemctl --user daemon-reload
+systemctl --user start khs-db.service
+podman exec -i systemd-khs-db pg_restore --exit-on-error --single-transaction --no-owner \
+  -U kiro -d kiro < "$backup/kiro.dump"
+podman exec systemd-khs-db psql -U kiro -d kiro -Atc 'SHOW server_version'
+podman exec systemd-khs-db psql -U kiro -d kiro -Atc 'SELECT count(*) FROM jobs'
+```
+
+4. Compara los datos restaurados con el respaldo. Arranca `khs-app-worker.service` y `khs-app-api.service` y verifica `/health/ready` antes de admitir tráfico. Para volver a 17 antes de aceptar nuevas escrituras, detén las unidades, recupera las definiciones anteriores con su volumen original y recarga systemd.
+
 ## Diagnóstico rápido
 
 | Síntoma | Qué comprobar |
 |---|---|
 | `Unit ... not found` | Comprueba que estás en la sesión del usuario de servicio, que copiaste también `khs-app-.container.d` y que ejecutaste `daemon-reload`. Ejecuta el generador en modo diagnóstico como se indica abajo |
-| Imagen ausente con `Pull=never` | Usa `podman image inspect localhost/khs-service:offline` y `podman image inspect localhost/khs-postgres:17.11-bookworm` desde la misma cuenta que importó el paquete |
+| Imagen ausente con `Pull=never` | Usa `podman image inspect localhost/khs-service:offline` y `podman image inspect localhost/khs-postgres:19.0-bookworm` desde la misma cuenta que importó el paquete |
 | Caché ausente, inválida o permiso denegado | Revisa `ARCH`, `runtime-info`, el contenido de `$base/runtime-cache`, permisos de ejecución del montaje, etiquetas SELinux y mapeo de UID. Importa la caché de esa misma revisión |
 | Falla PostgreSQL o la migración | Consulta ambas unidades en el journal. Comprueba espacio, salud TCP y que la URL en `app.env` concuerde con la contraseña del rol. Cambiar `postgres.env` por sí solo no rota la contraseña de un volumen ya inicializado |
 | `/health/ready` devuelve 503 | Revisa el estado de la migración, el registro del worker y que ambos procesos compartan configuración, agentes y motor. La API espera el latido de un runner compatible |
@@ -326,4 +348,4 @@ En Debian puedes revisar las unidades generadas sin arrancar contenedores con el
 QUADLET_UNIT_DIRS="$units" /usr/lib/systemd/system-generators/podman-system-generator --user --dryrun
 ```
 
-**Verificación de la guía.** En Debian 13 x86_64 con Podman rootless 5.4.2 se cargaron ambas imágenes OCI en un almacén vacío y se verificó la CLI 3.7.1 con la red desactivada. En un despliegue temporal gestionado por systemd, Alembic aplicó la migración `0002` sobre PostgreSQL 17.11 y el worker completó seis trabajos simulados, tres antes y tres después de reiniciar API y worker. Con la segunda red se comprobó que solo el worker adquiría una ruta de salida. Un respaldo de esa segunda prueba recuperó sus tres trabajos en una base nueva. La aceptación de inferencia con las credenciales, el proxy y el firewall de cada sitio corresponde al paso 7.
+**Verificación con PostgreSQL 19.0.** En Debian 13 x86_64 con Podman rootless 5.4.2, la API y el worker completaron tres trabajos simulados. Tras recrear el contenedor de PostgreSQL con su volumen original, los tres trabajos seguían disponibles. La segunda ejecución elevó el total a seis y se recuperaron los seis desde un respaldo en una base nueva. También se restauró un respaldo de PostgreSQL 17 en un clúster 19 vacío y se comprobó el esquema `0002` y un registro de la aplicación. [Registro de pruebas](verification.md)

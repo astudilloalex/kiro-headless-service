@@ -111,7 +111,7 @@ name. The original mounted files remain untouched. No host login/configuration i
 ## Start with rootless Podman
 
 Requirements: a working rootless Podman installation with subordinate UID/GID mappings, a
-compatible Compose provider, and PostgreSQL 17 (provided in the example). Python/container/CI
+compatible Compose provider, and PostgreSQL 19 (provided in the example). Python/container/CI
 versions are 3.13.13 and uv 0.12.5. The main deployer uses a CI-produced image, not a local build.
 
 ```sh
@@ -148,6 +148,12 @@ containers use a read-only root filesystem, bounded writable `/tmp`, dropped cap
 no-new-privileges and an init reaper. No privileged mode or engine socket is needed.
 PostgreSQL persists in a named volume. API is published on localhost:8000; provide your own TLS
 reverse proxy for public access. [Rootless smoke](scripts/podman_smoke.sh) uses only Podman CLI.
+
+The bundled PostgreSQL 19 image mounts the named volume at `/var/lib/postgresql` and stores
+the cluster in `19/docker` underneath it. If you have data in a PostgreSQL 17 volume,
+back it up and migrate it into a separate PostgreSQL 19 volume before switching the application.
+An existing external PostgreSQL 19 server only needs the service schema migrations.
+See the [major-version migration procedure](docs/podman-quadlet-air-gapped.md#migrar-un-volumen-local-de-postgresql-17-a-19).
 
 Docker uses `docker compose up -d --no-build` with the same runtime image and base Compose
 file. For an external database set `KHS_DATABASE_URL` and use `compose.external.yaml` (plus

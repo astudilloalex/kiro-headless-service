@@ -1,5 +1,22 @@
 # Verification ledger
 
+## PostgreSQL 19.0 deployment (2026-11-29)
+
+The release uses the official `19.0-bookworm` multi-architecture image in Compose,
+the local Quadlet package and CI. The external Quadlet profile connects to the DBA's
+server over TLS. These checks used disposable databases on Linux amd64.
+
+| Check | Result |
+|---|---|
+| Alembic and Python regression suite on 19.0 | Upgrade to head, schema check, downgrade to base and upgrade to head passed. 182 tests passed. The opt-in Kiro inference test was skipped. |
+| Local rootless Quadlet | The server reported `/var/lib/postgresql/19/docker`. Three completed jobs survived removal and re-creation of the database container. A second run brought the total to six. All six were restored from a custom-format dump. |
+| External rootless Quadlet | Three simulated jobs completed with a non-superuser role on an independent 19.0 server. The connection used TLS 1.3 with `verify-full`, rejected a mismatched hostname and reached schema `0002`. The database stayed available after the application stopped. |
+| Upgrade from 17 | A PostgreSQL 17 dump restored transactionally into a fresh 19.0 database. The Alembic revision and an application record matched the source. |
+
+Previous Quadlet testing on 17.11 also covered importing both OCI images into empty
+storage, checking the cached CLI with networking disabled and enabling a separate worker
+egress network.
+
 ## Kiro CLI 3.7.1 release pin (2026-11-29)
 
 The official [stable distribution index](https://prod.download.cli.kiro.dev/stable/index.json)

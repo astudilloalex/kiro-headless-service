@@ -27,12 +27,12 @@ x-service: &service
     migrate: {condition: service_completed_successfully}
 services:
   postgres:
-    image: postgres:17.11-bookworm@sha256:839fbb5a4942a7758dd93e18b42ea5649807491a0545b5eeeb8f0b8bb11857a5
+    image: postgres:19.0-bookworm@sha256:f8b826440669ad283328d2ac8326682539eddd91867904ad5abf4ec19269d241
     environment:
       POSTGRES_DB: kiro
       POSTGRES_USER: kiro
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
-    volumes: [postgres:/var/lib/postgresql/data]
+    volumes: [postgres:/var/lib/postgresql]
     healthcheck:
       test: [CMD-SHELL, "pg_isready -h 127.0.0.1 -U kiro -d kiro"]
       interval: 5s
