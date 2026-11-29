@@ -64,6 +64,12 @@ class KiroStream:
                 raise RuntimeFailure("RUNTIME_PROTOCOL_MALFORMED")
             self.started = True
             await self.emit("progress", {"phase": "runtime_started"})
+        elif kind == "sandboxStatus":
+            # 3.7.1 reports the local sandbox status at session startup. This is
+            # informational, not output or evidence of OS isolation; keep it private.
+            status = data.get("status")
+            if not self.started or not isinstance(status, str) or not status:
+                raise RuntimeFailure("RUNTIME_PROTOCOL_MALFORMED")
         elif kind == "sessionUpdate":
             if not self.started or not isinstance(data.get("update"), dict):
                 raise RuntimeFailure("RUNTIME_PROTOCOL_MALFORMED")

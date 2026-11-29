@@ -1,5 +1,72 @@
 # Verification ledger
 
+## Kiro CLI 3.7.1 release pin (2026-11-29)
+
+The official [stable distribution index](https://prod.download.cli.kiro.dev/stable/index.json)
+listed 3.7.1 as the latest stable release. The service now pins that release and V3;
+the immutable manifest declares the single `kiro-cli` executable instead of the three
+legacy 2.x binaries. The installer replaces the verified managed binary layout, and the
+version/architecture/hash-specific offline cache validates only the declared executable
+and its exact integrity metadata. Prior-release jobs/caches are not reinterpreted.
+
+| Check | Result |
+|---|---|
+| Official AMD64 download via updated `prepare-runtime` | Passed (142,287,052 bytes, manifest SHA-256 matched) |
+| Official ARM64 download via updated installer | Passed (138,419,237 bytes, manifest SHA-256 matched; arch verified by ELF, not executed) |
+| Actual AMD64 3.7.1 / V3 version and headless help | Passed; required flags retained |
+| Offline cache reuse / `runtime-info` | Passed; standalone executable and provenance verified |
+| Actual AMD64 binary on Debian Bookworm (glibc 2.36), no network/read-only root | Version/help passed; missing-key headless run ended with `runError`, `stage: auth`, exit 1, as expected |
+| Full PostgreSQL regression after the protocol correction | **182 passed, 1 skipped** (credentialed provider smoke opt-in, run separately); existing TestClient deprecation warning |
+| Frozen dependency sync, Ruff, strict mypy, Alembic and OpenAPI | Passed |
+| Wheel and source distribution | Passed; packaged manifest contains 3.7.1 and the standalone executable layout |
+| Newly built wheel inside existing service OCI image (UID 10001) with read-only cache/root and no network | `runtime-info` passed using the actual 3.7.1 binary |
+| Credentialed real inference with corrected wheel inside existing service OCI runtime | Passed with read-only cache/root, 512 MiB `/tmp`, 1 GiB memory limit, UID 10001 and a local test network connection |
+| Full Dockerfile rebuild | Not completed: PyPI timed out fetching locked dependencies; offline retry lacked a compatible cached wheel. The dependency lock and Dockerfile were unchanged. |
+
+### Real provider acceptance on 3.7.1
+
+A temporary provider credential made real 3.7.1 testing possible on 2026-11-29. The first
+headless smoke exposed an actual wire-protocol change: after `runStarted`, the CLI emits
+`sandboxStatus` with a session ID and status (`disabled` in the observed run). The original
+strict decoder rejected this previously unknown record. A diagnostic inference observed
+the complete sequence `runStarted → sandboxStatus → sessionUpdate → metadata → runFinished`.
+The decoder now explicitly recognizes and validates the informational status without
+publishing its data or claiming OS sandboxing; malformed/unknown records and invalid
+terminal results still fail closed. The subprocess double and regression tests cover it.
+
+The corrected credentialed smoke **passed** (`1 passed`, 11.86 seconds). The API and worker
+then ran as separate processes against PostgreSQL 17.12, using the actual 3.7.1 binary from
+its verified offline cache. The n8n 2.45.7 credential test and model selector returned OK
+and `kiro`; both sample workflows passed with the same node versions previously verified.
+
+| Real workflow | Local n8n execution | Tool runs | Model calls | Tool value = final reply |
+|---|---:|---:|---:|---|
+| JSON (`stream: false`) | 1 | 1 | 2 | `NZPK4GU9BH9M0NPCE7YJDQX` |
+| SSE (`stream: true`) | 2 | 1 | 2 | `NUZMF0A0URRHUAVR2L52RVB` |
+
+The tool results were generated randomly in n8n, not supplied to Kiro beforehand. Persisted
+n8n execution data and service job snapshots independently confirmed the original tool-call
+ID, two successful 3.7.1 jobs per workflow, and exact equality between the final agent
+reply and the tool value. The streaming workflow delivered `NUZ`, `MF0A0URRH`, `UAVR2L52R`
+and `VB` as four text items. These are harmless test outputs, not credentials.
+
+An additional real HTTP SSE text probe received its first content at **9.808 seconds**
+while a separate HTTP GET confirmed the job was still `RUNNING`. The final response arrived
+at **15.009 seconds**, with 130 text chunks totaling 1,422 UTF-8 bytes, the correct
+`finish_reason: "stop"` and `[DONE]`; reconstructed text equaled the stored result exactly.
+
+Unlike the observed 2.37.1 runs, 3.7.1 reported actual `turnDurationMs` and credit metering
+in its provider metadata. For example, the text probe recorded 5,366 ms and 0.07164016799
+credits in the durable job result. These are not token counts: the Chat Completions adapter
+continues to omit unavailable token usage, and n8n accepts `usage: null` when requested in
+SSE. No provider credential or raw private metadata was included in the evidence.
+
+Both 3.7.1 and the previous 2.37.1 n8n acceptance runs have now been performed with actual
+Kiro inference. The earlier results below remain historical. No global CLI replacement
+or production deployment was performed. A separate real headless `OK` inference also
+passed with the corrected wheel in the existing service OCI runtime, mounted offline cache
+and the deployment limits above; this does not imply a successful full image rebuild.
+
 ## n8n Chat Completions (issue #1)
 
 Verified on 2026-11-29 (America/Guayaquil), using PostgreSQL 17.12 in a disposable database

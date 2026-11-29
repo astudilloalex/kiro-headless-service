@@ -70,6 +70,8 @@ and matching architecture. Never copy a populated PostgreSQL data volume between
 The offline worker never attempts to fetch Kiro. Missing, wrong-release or corrupt caches
 produce KIRO_RUNTIME_CACHE_MISSING/INVALID before accepting work. Cache verification does not
 modify its read-only mount. It is distinct from disposable per-job HOME/workspaces.
+The 3.7.1 standalone executable uses a new version/architecture/hash cache entry; an existing
+2.37.1 cache is not a substitute. Prepare/import the matching release before upgrading workers.
 
 ## Proxy and private connectivity
 

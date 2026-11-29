@@ -1,6 +1,6 @@
 # Implementation progress
 
-## Current direction: public bootstrap image, Kiro CLI 2.37.1 / V3
+## Current direction: public bootstrap image and pinned Kiro CLI / V3
 
 1. [done] Pin official release metadata and verify amd64 CLI version/V3 help.
 2. [done] Native external JSON/Markdown agents, immutable resource snapshots and isolated runs.
@@ -58,3 +58,24 @@ Domain/application remain independent of Kiro commands and SQLAlchemy. No graphi
 - [done] Evidence in [verification](docs/verification.md#n8n-chat-completions-issue-1) and
   configuration in [n8n integration](docs/n8n.md). No production deployment or native MCP
   verification was attempted for this issue.
+
+## Kiro CLI 3.7.1 release pin (2026-11-29)
+
+- [done] Pin 3.7.1/V3 and official AMD64/ARM64 archive sizes and SHA-256 values.
+- [done] Declare the single standalone executable in the release manifest; adapt extraction,
+  managed binary replacement and exact cache validation. Legacy versioned caches remain separate.
+- [done] Download and verify both official archives, execute actual AMD64 version/help,
+  and verify offline cache reuse and the Debian Bookworm runtime.
+- [done] Full regression on PostgreSQL: 182 passed, 1 opted-out real-provider smoke;
+  frozen dependencies, Ruff, mypy, Alembic, OpenAPI and wheel/sdist checks passed.
+- [done] The new wheel passed actual CLI `runtime-info` inside the existing service OCI
+  runtime with no network and a read-only cache/root. A full image rebuild remains unverified
+  locally due to dependency-download timeouts; the Dockerfile and dependency lock are unchanged.
+- [done] Real 3.7.1 uncovered a new sandboxStatus record. The strict decoder now accepts
+  the informational record without exposing data, and the corrected real smoke passed.
+- [done] Both actual n8n 2.45.7 workflows passed with 3.7.1, exactly one tool execution each,
+  original call IDs and exact tool results. Actual long-text SSE delivered 130 chunks with
+  the first received while the job was running. Evidence is in the verification ledger.
+- [done] Credentialed 3.7.1 inference with the corrected wheel passed in the existing OCI
+  runtime under the deployment's read-only mounts, 512 MiB temporary filesystem, 1 GiB
+  memory limit and UID 10001; no production image was published.

@@ -2,7 +2,7 @@
 
 The default Dockerfile target `runtime` is the public deployment image. It includes the
 service, installer and immutable Kiro release manifest, but no proprietary CLI binary.
-The real worker downloads the official 2.37.1 archive on the deployer's machine, verifies
+The real worker downloads the official 3.7.1 archive on the deployer's machine, verifies
 size/SHA-256 and atomically populates a cache named by version, architecture and archive hash.
 Subsequent starts verify/reuse that cache. Offline installations import a prepared cache.
 CI still selects the exact CLI version/engine; deployers select a service image tag/digest.

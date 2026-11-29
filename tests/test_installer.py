@@ -9,13 +9,14 @@ from pathlib import Path
 import pytest
 
 from kiro_headless_service.infrastructure import installer
+from kiro_headless_service.infrastructure.release import CLI_VERSION, RELEASE
 
 
 @pytest.fixture
 def release(tmp_path):
     archive = tmp_path / "release.tar.gz"
     with tarfile.open(archive, "w:gz") as bundle:
-        for name in ("kiro-cli", "kiro-cli-chat", "kiro-cli-term"):
+        for name in ("kiro-cli",):
             data = ("test executable " + name).encode()
             member = tarfile.TarInfo("kirocli/bin/" + name)
             member.size = len(data)
@@ -61,6 +62,7 @@ def test_installer_uses_ci_manifest_and_ignores_runtime_version(release, tmp_pat
             {
                 "version": "99.1.0",
                 "engine": "v3",
+                "binaries": ["kiro-cli"],
                 "packages": {
                     "arm64": {
                         **package,
@@ -88,11 +90,8 @@ def test_installer_uses_ci_manifest_and_ignores_runtime_version(release, tmp_pat
     assert provenance["architecture"] == "arm64"
     assert provenance["sha256"] == package["sha256"]
     assert calls == ["https://mirror.example.com/release.tar.gz"]
-    assert sorted(p.name for p in (output / "bin").iterdir()) == [
-        "kiro-cli",
-        "kiro-cli-chat",
-        "kiro-cli-term",
-    ]
+    assert sorted(p.name for p in (output / "bin").iterdir()) == ["kiro-cli"]
+    assert set(provenance["binaries"]) == {"kiro-cli"}
 
 
 def test_external_manifest_and_archive_work_offline(release, tmp_path, monkeypatch):
@@ -144,6 +143,7 @@ def test_checksum_failure_preserves_previous_install(release, tmp_path):
         json.dumps(
             {
                 "version": "99.1.0",
+                "binaries": ["kiro-cli"],
                 "packages": {
                     "arm64": {
                         **package,
@@ -160,8 +160,118 @@ def test_checksum_failure_preserves_previous_install(release, tmp_path):
     assert not (output / "provenance.json").exists()
 
 
-def test_baseline_manifest_is_optional_and_usable():
+def test_pinned_standalone_release_manifest():
     package = installer.resolve_package(
-        "2.37.1", "amd64", Path("src/kiro_headless_service/kiro-release.json")
+        CLI_VERSION, "amd64", Path("src/kiro_headless_service/kiro-release.json")
     )
-    assert package["url"].endswith("/2.37.1/kirocli-x86_64-linux.tar.gz")
+    assert CLI_VERSION == "3.7.1" and installer.required_binaries(RELEASE) == ("kiro-cli",)
+    assert package["url"].endswith(f"/{CLI_VERSION}/kirocli-x86_64-linux.tar.gz")
+
+
+def test_legacy_layout_without_an_explicit_manifest_field():
+    assert installer.required_binaries({"version": "2.37.1"}) == (
+        "kiro-cli",
+        "kiro-cli-chat",
+        "kiro-cli-term",
+    )
+    assert installer.required_binaries({"version": "3.7.1"}) == ("kiro-cli",)
+
+
+@pytest.mark.parametrize(
+    "names",
+    [
+        None,
+        [],
+        ["kiro-cli", "kiro-cli"],
+        ["kiro-cli-chat"],
+        ["kiro-cli", "../bad"],
+        ["kiro-cli", 1],
+    ],
+)
+def test_invalid_executable_layout_fails(names):
+    with pytest.raises(ValueError, match="safe executable names"):
+        installer.required_binaries({"version": "3.7.1", "binaries": names})
+
+
+def test_upgrade_replaces_legacy_companions_after_verification(release, tmp_path):
+    archive, package, _ = release
+    output = tmp_path / "managed-install"
+    (output / "bin").mkdir(parents=True)
+    for name in ("kiro-cli", "kiro-cli-chat", "kiro-cli-term"):
+        (output / "bin" / name).write_text("old")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(
+        json.dumps(
+            {
+                "version": "99.1.0",
+                "engine": "v3",
+                "binaries": ["kiro-cli"],
+                "packages": {"arm64": {**package, "url": "https://example.com/kiro.tar.gz"}},
+            }
+        )
+    )
+    installer.fetch("99.1.0", "arm64", output, archive, manifest)
+    assert {p.name for p in (output / "bin").iterdir()} == {"kiro-cli"}
+    assert (output / "bin/kiro-cli").read_bytes() == b"test executable kiro-cli"
+    assert set(json.loads((output / "provenance.json").read_text())["binaries"]) == {"kiro-cli"}
+
+
+def test_missing_declared_executable_preserves_previous_install(release, tmp_path):
+    archive, package, _ = release
+    output = tmp_path / "install"
+    (output / "bin").mkdir(parents=True)
+    old = output / "bin/kiro-cli"
+    old.write_text("previous executable")
+    provenance = output / "provenance.json"
+    provenance.write_text("previous provenance")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(
+        json.dumps(
+            {
+                "version": "99.1.0",
+                "binaries": ["kiro-cli", "kiro-cli-chat"],
+                "packages": {"arm64": {**package, "url": "https://example.com/kiro.tar.gz"}},
+            }
+        )
+    )
+    with pytest.raises(KeyError, match="kiro-cli-chat"):
+        installer.fetch("99.1.0", "arm64", output, archive, manifest)
+    assert old.read_text() == "previous executable"
+    assert provenance.read_text() == "previous provenance"
+
+
+def test_failed_provenance_publication_restores_previous_binaries(release, tmp_path, monkeypatch):
+    archive, package, _ = release
+    output = tmp_path / "install"
+    (output / "bin").mkdir(parents=True)
+    for name in ("kiro-cli", "kiro-cli-chat", "kiro-cli-term"):
+        (output / "bin" / name).write_text("previous " + name)
+    provenance = output / "provenance.json"
+    provenance.write_text("previous provenance")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(
+        json.dumps(
+            {
+                "version": "99.1.0",
+                "binaries": ["kiro-cli"],
+                "packages": {"arm64": {**package, "url": "https://example.com/kiro.tar.gz"}},
+            }
+        )
+    )
+    real_replace = Path.replace
+
+    def fail_provenance(self, target):
+        if target == provenance:
+            raise OSError("simulated publication failure")
+        return real_replace(self, target)
+
+    monkeypatch.setattr(Path, "replace", fail_provenance)
+    with pytest.raises(OSError, match="publication failure"):
+        installer.fetch("99.1.0", "arm64", output, archive, manifest)
+    assert {p.name for p in (output / "bin").iterdir()} == {
+        "kiro-cli",
+        "kiro-cli-chat",
+        "kiro-cli-term",
+    }
+    assert (output / "bin/kiro-cli").read_text() == "previous kiro-cli"
+    assert provenance.read_text() == "previous provenance"

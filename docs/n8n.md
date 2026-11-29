@@ -50,9 +50,9 @@ chat endpoint returns n8n's own incremental event protocol; the service itself s
 the OpenAI Chat Model node.
 
 The tested versions and observed execution evidence are in [verification](verification.md#n8n-chat-completions-issue-1).
-Both workflows also passed with actual Kiro CLI 2.37.1 / V3 inference on 2026-11-29;
-the [real-provider follow-up](verification.md#real-kiro-provider-follow-up) records the
-tool round trips and incremental text timing.
+Both workflows passed with actual Kiro CLI 2.37.1 / V3 and were repeated successfully with
+the now-pinned **3.7.1 / V3** release on 2026-11-29. The [3.7.1 real-provider evidence](verification.md#real-provider-acceptance-on-371)
+records the tool round trips, provider protocol change and incremental text timing.
 The [captured request fixture](../tests/fixtures/n8n_chat_completions_2_45_7.json) is anonymized
 and exercised by the HTTP integration suite. For reference, see the standard [OpenAI Chat Model](https://docs.n8n.io/integrations/builtin/cluster-nodes/sub-nodes/n8n-nodes-langchain.lmchatopenai/)
 and [AI Agent](https://docs.n8n.io/integrations/builtin/cluster-nodes/root-nodes/n8n-nodes-langchain.agent/tools-agent/)
@@ -88,8 +88,8 @@ Both endpoints use the service's existing Bearer authentication.
   in normal chunks without a final usage-only chunk. The CLI's credits/duration are not
   prompt/completion token counts, so JSON completions omit `usage` and streaming includes
   `usage: null` only when requested. Whitelisted provider metering is available in the
-  durable job result when the CLI reports it (the observed real runs returned no such
-  metrics); no token counts are fabricated.
+  durable job result when the CLI reports it (the observed 3.7.1 real runs returned
+  credits and turn duration, not tokens); no token counts are fabricated.
 - The following optional neutral defaults are accepted (or null/omitted): `n: 1`,
   `frequency_penalty: 0`, `presence_penalty: 0`, `top_p: 1`, `logprobs: false`,
   `parallel_tool_calls: false`, `response_format: {"type":"text"}`,

@@ -22,7 +22,7 @@ Use `UPDATE_OPENAPI=1 uv run python scripts/check_openapi.py` after intentional 
 Do not check in credentials, provider binaries, or private configurations.
 
 Provider smoke tests require explicit `RUN_KIRO_SMOKE=1`, a valid `KIRO_API_KEY`, and the CLI
-release in src/kiro_headless_service/kiro-release.json (2.37.1 / V3). Distinguish provider results
+release in src/kiro_headless_service/kiro-release.json (3.7.1 / V3). Distinguish provider results
 from subprocess doubles. Versions are CI-owned, not runtime configuration. Native agents live
 in an external KHS_KIRO_CONFIG_DIR; see examples/kiro for JSON/Markdown files and relative resources.
 Container checks require Docker Compose or working rootless Podman. Run scripts/podman_smoke.sh

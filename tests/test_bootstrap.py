@@ -15,7 +15,7 @@ from kiro_headless_service.infrastructure import bootstrap
 def cache_release(tmp_path, monkeypatch):
     archive = tmp_path / "kiro.tar.gz"
     with tarfile.open(archive, "w:gz") as bundle:
-        for name in bootstrap.BINARIES:
+        for name in ("kiro-cli",):
             raw = ("binary " + name).encode()
             member = tarfile.TarInfo("kirocli/bin/" + name)
             member.size = len(raw)
@@ -23,6 +23,7 @@ def cache_release(tmp_path, monkeypatch):
     metadata = {
         "version": "99.1.0",
         "engine": "v3",
+        "binaries": ["kiro-cli"],
         "packages": {
             "arm64": {
                 "url": "https://example.com/kiro.tar.gz",
@@ -48,6 +49,7 @@ def test_archive_preparation_and_readonly_offline_reuse(cache_release, monkeypat
     monkeypatch.setattr(urllib.request, "urlopen", no_network)
     cli = bootstrap.prepare_cli("offline", cache, archive=archive)
     assert Path(cli).read_bytes() == b"binary kiro-cli"
+    assert {path.name for path in Path(cli).parent.iterdir()} == {"kiro-cli"}
     assert bootstrap.valid_cache(Path(cli).parents[1])
     archive.unlink()
 
@@ -83,7 +85,7 @@ def test_online_download_is_verified_published_once_and_reused(cache_release, mo
     assert not list(Path(cache).glob(".install-*"))
 
 
-@pytest.mark.parametrize("damage", ["binary", "metadata", "symlink"])
+@pytest.mark.parametrize("damage", ["binary", "metadata", "symlink", "extra_binary", "extra_hash"])
 def test_corrupt_cache_fails_without_silent_redownload(cache_release, monkeypatch, damage):
     archive, cache = cache_release
     cli = Path(bootstrap.prepare_cli("offline", cache, archive=archive))
@@ -91,10 +93,17 @@ def test_corrupt_cache_fails_without_silent_redownload(cache_release, monkeypatc
         cli.write_bytes(b"corrupted")
     elif damage == "metadata":
         (cli.parents[1] / "provenance.json").write_text("[]")
-    else:
+    elif damage == "symlink":
         other = cli.with_name("other")
         cli.rename(other)
         cli.symlink_to(other)
+    elif damage == "extra_binary":
+        cli.with_name("kiro-cli-chat").write_bytes(b"unverified companion")
+    else:
+        provenance = cli.parents[1] / "provenance.json"
+        data = json.loads(provenance.read_text())
+        data["binaries"]["kiro-cli-chat"] = "0" * 64
+        provenance.write_text(json.dumps(data))
     monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: pytest.fail("network access"))
     with pytest.raises(RuntimeFailure, match="KIRO_RUNTIME_CACHE_INVALID"):
         bootstrap.prepare_cli("download", cache)
