@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from kiro_headless_service.domain.model import (
     TERMINAL,
     Artifact,
+    ChatProgress,
     Consumer,
     ServiceError,
     State,
@@ -18,6 +19,7 @@ from kiro_headless_service.domain.model import (
 from kiro_headless_service.infrastructure.config import Settings
 from kiro_headless_service.infrastructure.tables import (
     ArtifactRow,
+    ChatFragment,
     Event,
     Heartbeat,
     Job,
@@ -25,6 +27,8 @@ from kiro_headless_service.infrastructure.tables import (
     Outbox,
     SessionRow,
 )
+
+CHAT_OPERATION = "chat_completions"
 
 
 def uid() -> str:
@@ -108,6 +112,8 @@ class Store:
         session_id: str | None = None,
     ) -> dict[str, Any]:
         operation = "job" if session_id is None else "turn:" + session_id
+        if snapshot.get("chat"):
+            operation = CHAT_OPERATION
         hashed = digest(request)
         with self.db.begin() as db:
             now = self._lock(db)
@@ -392,6 +398,42 @@ class Store:
                 job.event_count += 1
             return True
 
+    def append_chat_fragment(self, job_id: str, token: str, content: str) -> bool:
+        with self.db.begin() as db:
+            now = db.scalar(select(func.clock_timestamp()))
+            assert now is not None
+            job = self._fenced(db, job_id, token, now)
+            if job is None or job.cancel_requested or job.operation != CHAT_OPERATION:
+                return False
+            if content:
+                db.add(ChatFragment(job_id=job_id, content=content))
+            return True
+
+    def chat_progress(self, owner: str, job_id: str, after: int | None) -> ChatProgress:
+        """Read only this consumer's chat job, including its private, fenced text channel."""
+        with self.db() as db:
+            job = db.execute(
+                select(Job.state, Job.error, Job.result).where(
+                    Job.owner == owner, Job.id == job_id, Job.operation == CHAT_OPERATION
+                )
+            ).one_or_none()
+            if job is None:
+                raise ServiceError("NOT_FOUND", "Chat completion not found", 404)
+            fragments = (
+                [
+                    (row.id, row.content)
+                    for row in db.scalars(
+                        select(ChatFragment)
+                        .where(ChatFragment.job_id == job_id, ChatFragment.id > after)
+                        .order_by(ChatFragment.id)
+                        .limit(200)
+                    )
+                ]
+                if after is not None
+                else []
+            )
+            return ChatProgress(State(job.state), job.error, job.result, fragments)
+
     def finish(
         self,
         job_id: str,
@@ -409,6 +451,11 @@ class Store:
                 return False
             if job.cancel_requested:
                 state, result, artifacts, retry = State.CANCELLED, None, [], False
+            if retry and job.operation == CHAT_OPERATION:
+                # A published fragment is an observable side effect: never re-run its turn.
+                retry = not bool(
+                    db.scalar(select(ChatFragment.id).where(ChatFragment.job_id == job_id).limit(1))
+                )
             if retry and job.attempts < job.snapshot["max_attempts"]:
                 transition(job.state, State.QUEUED)
                 job.state, job.token, job.lease_until = State.QUEUED, None, None
@@ -664,7 +711,7 @@ class Store:
                 runner = any(beat.worker.startswith("runner:") for beat in beats)
                 dispatcher = any(beat.worker.startswith("dispatcher:") for beat in beats)
                 return (
-                    revision == "0001"
+                    revision == "0002"
                     and fingerprints == {fingerprint}
                     and runner
                     and (not self.settings.callback_urls or dispatcher)

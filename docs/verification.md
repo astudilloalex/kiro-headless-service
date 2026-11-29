@@ -1,6 +1,98 @@
 # Verification ledger
 
-Current implementation verified on 2026-11-03 (America/Guayaquil), Linux amd64. The release
+## n8n Chat Completions (issue #1)
+
+Verified on 2026-11-29 (America/Guayaquil), using PostgreSQL 17.12 in a disposable database
+and an isolated local n8n instance from the cached image `ghcr.io/n8n-io/n8n:2.45.7`.
+The API and worker were separate processes; the worker used the executable subprocess
+double from `tests/fake_kiro.py`, not Kiro inference. The installed actual Kiro binary
+reported `kiro-cli 2.37.1`; the release manifest selects engine V3.
+
+| Actual client | Version |
+|---|---|
+| n8n | 2.45.7 |
+| Chat Trigger | 1.5 |
+| AI Agent (Tools Agent) | 3.1 |
+| OpenAI Chat Model | 1.3 (Responses API off) |
+| Code Tool | 1.3 |
+| `@langchain/openai` | 1.4.4 |
+
+n8n's actual credential test returned `status: OK` and its actual model-selector request
+returned `kiro`. The two [sample workflows](n8n.md#configure-the-service-and-n8n) were
+imported into the isolated instance and executed through their Chat Trigger webhooks.
+Inspection of persisted n8n execution data confirmed two model calls and **one** run of
+the Code Tool per execution, distinct random tool results, matching assistant/tool IDs
+in the second HTTP request, and exact equality between the tool's value and the final
+agent reply. The following are harmless random test outputs (not credentials):
+
+| Mode | Local execution | n8n tool runs | Model calls | Tool value = final reply |
+|---|---:|---:|---:|---|
+| JSON (`stream: false`) | 8 | 1 | 2 | `N3ZRM5A6VA7UB016E4WCSDG` |
+| Streaming (`stream: true`) | 9 | 1 | 2 | `NUR06WEDI7ADRBA26Q9129` |
+
+The streamed n8n chat emitted `NUR06` and `WEDI7ADRBA26Q9129` as two text items for the
+second reply; concatenation matched the generated code. Its model request included `stream_options.include_usage: true` and
+the SDK accepted the response without fabricated token usage. A separate failed-stream
+execution (10) received `safe text `, followed by an n8n `error` event (`APIError`); the execution
+status was `error`, not `success`.
+
+The [anonymized HTTP fixture](../tests/fixtures/n8n_chat_completions_2_45_7.json) captures
+both rounds in each mode, including `strict: false`, the draft-07 tool schema, assistant
+`content: []`, the tool-result wrapper and streaming usage option. It omits headers and
+credentials. Chat HTTP tests use a real socket, an independent database connection for
+the worker and a process that waits for an explicit release after the first text chunk;
+the slow-provider test receives content while both concurrent consumers' jobs are still
+running. Failure tests cover split and escaped secrets, invalid tool arguments/names,
+idempotent reattachment/replay, timeouts, disconnects, and unchanged public job events.
+Multiple sequential tool rounds retain distinct call IDs and their associated results.
+
+Full regression on PostgreSQL 17.12: **165 passed, 1 skipped** (the opt-in real-provider
+test), with the existing Starlette/httpx TestClient deprecation warning. Frozen dependency
+sync, Ruff format/check, strict mypy, Alembic schema check and the 0001→0002 migration
+downgrade/re-upgrade, and regenerated OpenAPI consistency all passed.
+An offline source distribution and wheel build also passed; the source distribution
+contains migration 0002, and the new adapter modules and pinned CLI manifest are packaged.
+
+### Real Kiro provider follow-up
+
+Also verified on 2026-11-29 with a temporary provider credential, using the installed
+**Kiro CLI 2.37.1 / V3** (not the subprocess double) and a fresh disposable PostgreSQL
+17.12 database and n8n 2.45.7 instance. The API and worker ran as separate processes;
+only the worker resolved the provider credential. The opt-in headless provider smoke
+passed (`1 passed`, 12.97 seconds).
+
+The same two sample workflows then completed with real inference. Persisted n8n run data
+and service job snapshots/results independently confirmed two model calls, exactly one
+Code Tool invocation, the original tool-call ID in the second request, two successful
+service jobs, and an exact match between the freshly generated code and the final agent
+reply. No OpenAI inference service was used.
+
+| Mode | Local execution | Tool runs | Model calls | Tool value = final reply |
+|---|---:|---:|---:|---|
+| JSON (`stream: false`) | 1 | 1 | 2 | `NLOM0JC9FIB0WZCUEPM3O9` |
+| SSE (`stream: true`) | 2 | 1 | 2 | `NZ8AMF7Z55PHCG9Z4RKEDE` |
+
+In the streaming workflow the n8n chat delivered four text items (`NZ`, `8AMF7Z55`,
+`PHCG9Z4`, `RKEDE`); their concatenation equaled the tool's code. The values above are
+random test outputs, not credentials. The durable provider usage dictionaries were empty
+in these runs; no token metrics were fabricated.
+
+An additional real HTTP SSE probe (a longer, ordinary text-only request for 24 home-library
+organization tips) received its first two text bytes at **9.074 seconds**, while a separate
+HTTP GET confirmed the job was still `RUNNING`. The stream reconstructed 1,412 UTF-8 bytes
+across 147 text chunks, matching the persisted final result exactly. It ended at **14.905
+seconds** with `finish_reason: "stop"` and `[DONE]`, demonstrating actual incremental output
+from the real provider, not only the controlled subprocess double.
+
+All five implementation/acceptance areas of issue #1 have therefore been exercised,
+including actual n8n client and Kiro provider inference. No production instance was
+deployed. Native provider-side MCP usage and proxy/private-endpoint inference are outside
+this verification. The temporary credential was not included in configuration/evidence or
+committed files.
+
+## Earlier verification (2026-11-03)
+
+Previous implementation verified on 2026-11-03 (America/Guayaquil), Linux amd64. The release
 manifest fixes **Kiro CLI 2.37.1 / engine V3**. Earlier V2 and runtime-version-selection designs
 have been superseded. No KIRO_API_KEY was available; provider inference tests were not enabled.
 

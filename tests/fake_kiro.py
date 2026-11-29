@@ -14,6 +14,111 @@ def emit(kind, data):
     print(json.dumps({"type": kind, "data": data}), flush=True)
 
 
+def message_text(message):
+    content = message.get("content")
+    return "".join(part["text"] for part in content) if isinstance(content, list) else content
+
+
+def code_from_tool(message):
+    text = message_text(message)
+    # n8n Agent 3.1 wraps Code Tool output in a JSON array. Simulate the model following
+    # the test instruction to return the code itself, not the serialized wrapper.
+    try:
+        value = json.loads(text)
+        if isinstance(value, list) and len(value) == 1 and isinstance(value[0], dict):
+            code = value[0].get("response")
+            if isinstance(code, str):
+                return code
+    except (TypeError, ValueError):
+        pass
+    return text
+
+
+def chat_chunk(text):
+    emit(
+        "sessionUpdate",
+        {
+            "update": {
+                "sessionUpdate": "agent_message_chunk",
+                "content": {"type": "text", "text": text},
+            }
+        },
+    )
+
+
+def gate(name):
+    release = Path(sys.argv[0]).parent / ("release-" + name)
+    until = time.monotonic() + 12
+    while not release.exists() and time.monotonic() < until:
+        time.sleep(0.02)
+    if not release.exists():
+        sys.exit(1)
+
+
+def chat(prompt, agent):
+    assert agent["tools"] == [] and agent["mcpServers"] == {}
+    assert "--require-mcp-startup" not in sys.argv
+    payload = json.loads(prompt.split("Current consumer input:\n", 1)[1])
+    messages, tools = payload["messages"], payload["tools"]
+    user = message_text(next(m for m in reversed(messages) if m["role"] == "user"))
+    results = [m for m in messages if m["role"] == "tool"]
+    emit("runStarted", {"payloadSchema": "acp", "acpProtocolVersion": 1})
+    if user == "chat:fail-before":
+        emit("runError", {"stage": "prompt"})
+        sys.exit(1)
+    if user.startswith("chat:slow:"):
+        name = user.split(":", 2)[2]
+        first = f"first {name} "
+        final = json.dumps({"content": first + "last"})
+        chat_chunk('{"content":"' + first)
+        gate(name)
+        chat_chunk('last"}')
+    elif user in {"chat:fail-after", "chat:split-secret", "chat:mismatch", "chat:timeout"}:
+        first = '{"content":"safe text '
+        if user == "chat:split-secret":
+            key = os.environ["KIRO_API_KEY"]
+            first += key[: len(key) // 2]
+        chat_chunk(first)
+        gate(user.removeprefix("chat:"))
+        if user == "chat:fail-after":
+            emit("runError", {"stage": "interrupted"})
+            sys.exit(1)
+        if user == "chat:split-secret":
+            chat_chunk(key[len(key) // 2 :] + '"}')
+            final = json.dumps({"content": "safe text " + key})
+        elif user == "chat:mismatch":
+            final = json.dumps({"content": "different"})
+        else:
+            final = json.dumps({"content": "safe text last"})
+    else:
+        if user == "chat:tool-chain" and len(results) < 2:
+            decision = {"tool_call": {"name": tools[len(results)]["name"], "arguments": {}}}
+        elif results:
+            decision = {"content": code_from_tool(results[-1])}
+        elif tools and (user.startswith("chat:tool") or "obtener_codigo" in user):
+            name = "not_offered" if user == "chat:tool-unknown" else tools[0]["name"]
+            args = {"count": 2} if user == "chat:tool-valid" else {}
+            if user == "chat:tool-invalid":
+                args = {"count": "wrong"}
+            decision = {"tool_call": {"name": name, "arguments": args}}
+        else:
+            decision = {"content": "Chat reply"}
+        final = json.dumps(decision)
+        middle = len(final) // 2
+        chat_chunk(final[:middle])
+        chat_chunk(final[middle:])
+    emit("metadata", {"turnDurationMs": 12, "meteringUsage": [{"value": 1, "unit": "credit"}]})
+    emit(
+        "runFinished",
+        {
+            "status": "success",
+            "stopReason": "end_turn",
+            "finalText": final,
+            "finalTextTruncated": False,
+        },
+    )
+
+
 if "--version" in sys.argv:
     print("kiro-cli 2.37.1")
     sys.exit(0)
@@ -48,6 +153,10 @@ assert Path(os.environ["HOME"]).is_relative_to(Path.cwd().parent)
 settings = json.loads((Path(os.environ["KIRO_HOME"]) / "settings/cli.json").read_text())
 assert settings["chat.enableKnowledge"] is False
 assert settings["chat.disableInheritingDefaultResources"] is True
+
+if prompt.startswith("Generate the next assistant turn"):
+    chat(prompt, agent)
+    sys.exit(0)
 
 if "scenario:mcp" in prompt:
     assert "--require-mcp-startup" in sys.argv

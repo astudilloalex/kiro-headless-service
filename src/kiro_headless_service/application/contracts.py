@@ -28,6 +28,25 @@ def bounded_json(value: Any) -> str:
     return result
 
 
+def parse_json(text: str) -> Any:
+    """Decode a single bounded JSON value without ambiguous or non-finite members."""
+
+    def reject_constant(value: str) -> None:
+        raise ValueError("non-finite JSON constant")
+
+    def unique_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        value: dict[str, Any] = {}
+        for key, item in pairs:
+            if key in value:
+                raise ValueError("duplicate JSON object member")
+            value[key] = item
+        return value
+
+    data = json.loads(text, parse_constant=reject_constant, object_pairs_hook=unique_pairs)
+    bounded_json(data)
+    return data
+
+
 class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 

@@ -139,6 +139,8 @@ class Settings(StrictModel):
     temp_dir: str = "/tmp/kiro-service"
     require_os_sandbox: bool = False
     models: list[str] = Field(default_factory=list)
+    chat_profile: str = "default"
+    chat_model: str | None = Field(default=None, min_length=1, max_length=128)
     consumers: dict[str, ConsumerConfig] = Field(default_factory=dict)
     profiles: dict[str, Profile] = Field(default_factory=lambda: {"default": Profile()})
     mcp_servers: dict[str, MCP] = Field(default_factory=dict)
@@ -206,6 +208,10 @@ class Settings(StrictModel):
             raise ValueError("configure at least one consumer and an independent API token")
         if "default" not in self.profiles:
             raise ValueError("default profile is required")
+        if self.chat_profile not in self.profiles:
+            raise ValueError("chat_profile must reference an enabled profile")
+        if self.chat_model is not None and self.chat_model not in self.models:
+            raise ValueError("chat_model must be allowlisted in models")
         self._catalog = AgentCatalog(
             self.kiro_config_dir,
             self.max_agent_files,

@@ -9,6 +9,7 @@ from sqlalchemy import (
     Integer,
     LargeBinary,
     String,
+    Text,
     UniqueConstraint,
     text,
 )
@@ -100,6 +101,14 @@ class Event(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()")
     )
+
+
+class ChatFragment(Base):
+    __tablename__ = "chat_fragments"
+    __table_args__ = (Index("ix_chat_fragments_job_id_id", "job_id", "id"),)
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    job_id: Mapped[str] = mapped_column(ForeignKey("jobs.id", ondelete="CASCADE"))
+    content: Mapped[str] = mapped_column(Text)
 
 
 class ArtifactRow(Base):

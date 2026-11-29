@@ -50,7 +50,7 @@ def store(settings):
         # Tests require a dedicated database; never point TEST_DATABASE_URL at production.
         conn.execute(
             text(
-                "TRUNCATE sessions, jobs, messages, events, artifacts, outbox, "
+                "TRUNCATE sessions, jobs, messages, events, chat_fragments, artifacts, outbox, "
                 "heartbeats RESTART IDENTITY CASCADE"
             )
         )

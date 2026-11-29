@@ -13,6 +13,8 @@ For integration, start a dedicated PostgreSQL 17 database, set `KHS_DATABASE_URL
 `TEST_DATABASE_URL` to its `postgresql+psycopg://` URL, run `uv run alembic upgrade head`,
 then `uv run pytest -q`. Integration fixtures TRUNCATE all service tables.
 Run `uv run alembic check` to detect model/migration drift. Migrations are immutable snapshots.
+The Chat Completions integration tests also bind a loopback HTTP socket to prove incremental
+delivery. To repeat the n8n client and real-provider acceptance workflows, see [n8n integration](docs/n8n.md).
 
 Keep domain code free of infrastructure/framework imports. Put provider-specific formats in
 the adapter. Add failure and concurrency tests when changing durable execution semantics.

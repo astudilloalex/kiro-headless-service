@@ -51,6 +51,14 @@ class RuntimeResult:
 
 
 @dataclass(frozen=True)
+class ChatProgress:
+    state: State
+    error: str | None
+    result: dict[str, Any] | None
+    fragments: list[tuple[int, str]]
+
+
+@dataclass(frozen=True)
 class Consumer:
     id: str
     profiles: frozenset[str]

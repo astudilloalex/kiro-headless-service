@@ -2,7 +2,8 @@
 
 An independent, self-hosted HTTP API for Kiro: durable jobs, optional native V3 agents,
 persistent conversations, administrator-approved MCP servers, validated results, artifacts,
-events/SSE and durable webhooks. There is no frontend or graphical documentation.
+events/SSE, OpenAI-compatible text/function Chat Completions and durable webhooks. There is no
+frontend or graphical documentation.
 This is not an official Kiro product and does not expose every Kiro capability automatically.
 
 **This release pins Kiro CLI 2.37.1 and engine V3 in the CI-built public image's manifest.
@@ -34,7 +35,8 @@ flowchart LR
 Code lives in `src/kiro_headless_service/`: `domain`, `application`, `infrastructure`, `api`,
 with composition in `composition.py`. The domain imports no FastAPI, SQLAlchemy or Kiro adapter.
 API and worker are separate processes. PostgreSQL stores jobs, queue reservations, sessions,
-messages, events, bounded artifact bytes and notification outbox. No transaction spans inference.
+messages, events, private chat text fragments, bounded artifact bytes and notification outbox.
+No transaction spans inference.
 Redis, Celery, Kafka, Kubernetes and business-specific integrations are not required.
 
 ## Where to put your V3 agents
@@ -232,6 +234,31 @@ completed service messages; it is not native Kiro/ACP session recovery. Tool sta
 reasoning and runtime files are not retained. Failed/cancelled turns remain visible but are
 excluded from context. No assistant response is fabricated and no history is silently truncated.
 Limits include replayed messages, system instructions and captured resource bytes.
+
+## Use Kiro as an n8n AI Agent Chat Model
+
+The standard **OpenAI Chat Model** node can use this service without an OpenAI account or a
+custom n8n node. Configure its credential with the consumer bearer token and the Base URL
+`https://<service-host>/v1`, select `kiro`, and disable **Use Responses API**. Kiro is the
+inference engine; offered functions are executed by n8n, not the worker.
+
+Set `sse_enabled: true` for streaming (already enabled in the example service configuration).
+The alias uses the configured `chat_profile` and optional allowlisted `chat_model`. The consumer
+must be authorized for that profile. After applying the latest database migration:
+
+```sh
+curl -sS 'http://localhost:8000/v1/models' -H "Authorization: Bearer $SERVICE_API_TOKEN"
+curl -sS 'http://localhost:8000/v1/chat/completions' \
+  -H "Authorization: Bearer $SERVICE_API_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"model":"kiro","messages":[{"role":"user","content":"Hello!"}]}'
+curl -N 'http://localhost:8000/v1/chat/completions' \
+  -H "Authorization: Bearer $SERVICE_API_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"model":"kiro","messages":[{"role":"user","content":"Hello!"}],"stream":true}'
+```
+
+See [n8n integration](docs/n8n.md) for importable workflows, the supported request subset,
+tool round trips, timeouts, streaming and validation evidence. These endpoints use the same
+durable queue as the service's job endpoints, but are synchronous Chat Completions responses.
 
 ## MCP, events, files and notifications
 
