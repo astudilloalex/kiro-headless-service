@@ -1,13 +1,13 @@
 # Instalar Kiro Headless Service con Podman Quadlet en un servidor air-gapped
 
-Esta guía despliega PostgreSQL 17, la API y el worker como servicios **rootless** de systemd. Una máquina conectada prepara todo lo que cruza al servidor. En destino, Podman carga las imágenes desde disco y el worker lee la caché de Kiro CLI en modo `offline`. Los comandos usan Bash. Elige el modo según la conectividad del servidor.
+Esta guía despliega la API y el worker como servicios **rootless** de systemd. Si ya tienes un servidor PostgreSQL, empieza por la [instalación con PostgreSQL externo](podman-quadlet-postgresql-externo.md). La variante local incluye PostgreSQL 17 en Podman. Ambas preparan el paquete en una máquina conectada, cargan las imágenes desde disco en destino y admiten la caché de Kiro CLI en modo `offline`. Los comandos usan Bash.
 
 | Entorno | Modo | Prueba de aceptación |
 |---|---|---|
-| Servidor totalmente aislado de Internet | `KHS_ENGINE=simulated`, red interna, sin clave de Kiro | Crear trabajos, esperar a que terminen y leer sus resultados desde la API |
-| Instalación offline con salida autorizada al proveedor | `KHS_ENGINE=kiro`, caché precargada y una segunda red solo para el worker | Obtener una respuesta real de `/v1/chat/completions` |
+| Servidor totalmente aislado de Internet | `KHS_ENGINE=simulated`, acceso a la base local o por LAN, sin clave de Kiro | Crear trabajos, esperar a que terminen y leer sus resultados desde la API |
+| Instalación offline con salida autorizada al proveedor | `KHS_ENGINE=kiro`, caché precargada y salida del worker hacia Kiro | Obtener una respuesta real de `/v1/chat/completions` |
 
-Kiro ejecuta la inferencia en su servicio remoto. La caché contiene el cliente de línea de comandos. La instalación base publica la API en `127.0.0.1:8000` y mantiene PostgreSQL dentro del puente privado. [Requisitos de red de Kiro](https://kiro.dev/docs/privacy-and-security/firewalls/) · [Unidades Quadlet del repositorio](../deploy/quadlet/)
+Kiro ejecuta la inferencia en su servicio remoto. La caché contiene el cliente de línea de comandos. La instalación con PostgreSQL local publica la API en `127.0.0.1:8000` y mantiene PostgreSQL dentro del puente privado. [Requisitos de red de Kiro](https://kiro.dev/docs/privacy-and-security/firewalls/) · [Unidades Quadlet del repositorio](../deploy/quadlet/)
 
 ## 1. Comprobar los dos equipos
 
@@ -45,21 +45,25 @@ Ejecuta estos bloques desde la raíz de un checkout limpio de la revisión elegi
 ```bash
 set -euo pipefail
 umask 077
+modo_pg=${KHS_POSTGRES_MODE:-local}
+[[ $modo_pg == local || $modo_pg == external ]] || { echo 'KHS_POSTGRES_MODE debe ser local o external' >&2; exit 1; }
 rev=$(git rev-parse HEAD)
 app="localhost/khs-release:git-$rev"
 pg=docker.io/library/postgres:17.11-bookworm@sha256:839fbb5a4942a7758dd93e18b42ea5649807491a0545b5eeeb8f0b8bb11857a5
 pg_local=localhost/khs-postgres:17.11-bookworm
 stage=$(mktemp -d)
-out="$HOME/khs-paquetes/$rev-$(uname -m)"
+out="$HOME/khs-paquetes/$rev-$(uname -m)-$modo_pg"
 mkdir -p "$out" "$stage/runtime-cache"
 
 podman build --target runtime -t "$app" .
-podman pull "$pg"
-podman tag "$pg" "$pg_local"
 podman save --format oci-archive -o "$stage/service.oci.tar" "$app"
-podman save --format oci-archive -o "$stage/postgres.oci.tar" "$pg_local"
 podman image inspect --format '{{.Id}}' "$app" > "$stage/service.id"
-podman image inspect --format '{{.Id}}' "$pg_local" > "$stage/postgres.id"
+if [[ $modo_pg == local ]]; then
+  podman pull "$pg"
+  podman tag "$pg" "$pg_local"
+  podman save --format oci-archive -o "$stage/postgres.oci.tar" "$pg_local"
+  podman image inspect --format '{{.Id}}' "$pg_local" > "$stage/postgres.id"
+fi
 ```
 
 Descarga el runtime fijado por la imagen. Si ya tienes el archivo oficial para esta arquitectura, define `KHS_CLI_ARCHIVE` con su ruta absoluta antes de este bloque. Esa variante ejecuta incluso la preparación con la red desactivada. Ambas rutas verifican el archivo según el manifiesto, la versión del ejecutable y la interfaz V3. No requieren cuenta de Kiro.
@@ -81,9 +85,16 @@ fi
 Empaqueta las imágenes, la caché, las unidades, la configuración de ejemplo y la prueba que podrá ejecutar el operador. La lista explícita deja las credenciales de la máquina de preparación fuera del paquete.
 
 ```bash
-cp -R deploy/quadlet "$stage/quadlet"
+if [[ $modo_pg == external ]]; then
+  cp -R deploy/quadlet-external "$stage/quadlet"
+  cp deploy/quadlet/khs-app-{api,worker,migrate}.container "$stage/quadlet/"
+  cp deploy/quadlet/khs-app-.container.d/10-common.conf "$stage/quadlet/khs-app-.container.d/"
+else
+  cp -R deploy/quadlet "$stage/quadlet"
+fi
 cp -R --parents examples/service.json examples/kiro scripts/container_smoke.py \
-  src/kiro_headless_service/kiro-release.json docs/podman-quadlet-air-gapped.md "$stage/"
+  src/kiro_headless_service/kiro-release.json docs/podman-quadlet-{air-gapped,postgresql-externo}.md "$stage/"
+printf '%s\n' "$modo_pg" > "$stage/POSTGRES_MODE"
 printf '%s\n' "$rev" > "$stage/REVISION"
 uname -m > "$stage/ARCH"
 tar -C "$stage" -cf "$out/khs.tar" .
@@ -110,11 +121,17 @@ bundle=$(mktemp -d "$base/releases/import-XXXXXXXX")
 tar --no-same-owner -xf khs.tar -C "$bundle"
 test "$(cat "$bundle/ARCH")" = "$(uname -m)"
 cat "$bundle/REVISION"
+modo_pg=local
+if [[ -f "$bundle/POSTGRES_MODE" ]]; then read -r modo_pg < "$bundle/POSTGRES_MODE"; fi
+[[ $modo_pg == local || $modo_pg == external ]] || { echo 'Modo PostgreSQL desconocido' >&2; exit 1; }
+printf 'PostgreSQL: %s\n' "$modo_pg"
 
 podman load -i "$bundle/service.oci.tar"
-podman load -i "$bundle/postgres.oci.tar"
 podman tag "$(cat "$bundle/service.id")" localhost/khs-service:offline
-podman tag "$(cat "$bundle/postgres.id")" localhost/khs-postgres:17.11-bookworm
+if [[ $modo_pg == local ]]; then
+  podman load -i "$bundle/postgres.oci.tar"
+  podman tag "$(cat "$bundle/postgres.id")" localhost/khs-postgres:17.11-bookworm
+fi
 cp -a "$bundle/runtime-cache/." "$base/runtime-cache/"
 podman run --rm --pull=never --network=none --userns=keep-id:uid=10001,gid=10001 \
   -e KHS_CLI_BOOTSTRAP=offline -v "$base/runtime-cache:/var/lib/kiro:ro,z" \
@@ -123,11 +140,14 @@ podman run --rm --pull=never --network=none --userns=keep-id:uid=10001,gid=10001
 
 Para esta revisión, espera `cli_version: 3.7.1`, `agent_engine: v3` y `verified: version_and_v3_help_no_inference`. Este paso ejecuta la CLI con la caché de destino, incluso si después eliges el motor simulado. Conserva la ruta de `$bundle` para repetir las pruebas.
 
+**Si el paquete indica `external`, continúa en [Conectar la aplicación al servidor PostgreSQL existente](podman-quadlet-postgresql-externo.md#2-configurar-la-conexión-en-el-servidor-de-la-aplicación).** Los pasos 4 a 8 de esta página administran la variante con base local.
+
 ## 4. Crear las credenciales y la configuración inicial
 
 Ejecuta este bloque **solo en la primera instalación**. `mkdir` detiene el bloque si el directorio de configuración ya existe. Conserva las credenciales en actualizaciones y respaldos privados. PostgreSQL usa una contraseña propia. Los clientes HTTP usan otro token. El worker simulado arranca con `worker.env` vacío.
 
 ```bash
+test "$modo_pg" = local
 mkdir -p "$HOME/.config"
 mkdir -m 700 "$cfg"
 cp "$bundle/examples/service.json" "$cfg/service.json"
@@ -173,7 +193,7 @@ Para clientes externos, publica la API mediante el proxy TLS autorizado de tu re
 | `khs-db.container` | PostgreSQL acepta conexiones TCP y comunica su estado saludable a systemd |
 | `khs-app-migrate.container` | Ejecuta Alembic una vez y queda `active (exited)`. Un fallo bloquea API y worker |
 | `khs-app-api.container`, `khs-app-worker.container` | Procesos de larga duración, iniciados tras la migración |
-| `khs-app-.container.d/10-common.conf` | Configuración compartida de imagen, red, permisos y límites de los tres procesos de aplicación |
+| `khs-app-.container.d/`, `khs-app-migrate.container.d/` | Los tres procesos comparten imagen, red, permisos y límites. La migración local espera a que PostgreSQL esté saludable |
 
 Quadlet genera las unidades `.service` en cada arranque y en `daemon-reload`. `WantedBy=default.target` en API y worker activa el arranque automático con *linger*. Los contenedores usan `Pull=never` y los Quadlets omiten la espera de una conexión externa. El puente interno permite la comunicación local y restringe la salida. [Red interna de Podman](https://docs.podman.io/en/v5.4.2/markdown/podman-network-create.1.html#internal)
 

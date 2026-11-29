@@ -136,7 +136,8 @@ podman build -t kiro-headless-service:local .
 
 For restricted servers, import the OCI images and a prepared CLI cache. Follow the
 [rootless Podman Quadlet air-gapped guide (español)](docs/podman-quadlet-air-gapped.md)
-for a systemd-managed deployment, or the [offline Compose guide](docs/offline-installation.md)
+for a systemd-managed deployment. Sites with an existing database can use the
+[Quadlet guide for external PostgreSQL](docs/podman-quadlet-postgresql-externo.md). See the [offline Compose guide](docs/offline-installation.md)
 for `compose.offline.yaml`. Real inference requires an approved connection to Kiro.
 [Publishing](docs/publishing.md) explains release tags and public package visibility.
 

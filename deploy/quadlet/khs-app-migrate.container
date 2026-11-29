@@ -1,7 +1,5 @@
 [Unit]
 Description=Apply Kiro database migrations
-Requires=khs-db.service
-After=khs-db.service
 
 [Container]
 Exec=migrate
