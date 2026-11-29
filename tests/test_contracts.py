@@ -7,6 +7,7 @@ from kiro_headless_service.application.contracts import JobRequest, ResponseForm
 from kiro_headless_service.application.worker import validate_result
 from kiro_headless_service.domain.model import RuntimeFailure, ServiceError, State, transition
 from kiro_headless_service.infrastructure.config import Policy, Settings, load_settings
+from kiro_headless_service.infrastructure.release import AGENT_ENGINE, CLI_VERSION
 
 
 @pytest.mark.parametrize(
@@ -136,8 +137,8 @@ def test_ci_version_cannot_be_overridden(settings, monkeypatch, tmp_path):
         load_settings()
     del data["cli_version"]
     path.write_text(json.dumps(data))
-    assert load_settings().cli_version == "2.37.1"
-    assert load_settings().agent_engine == "v3"
+    assert load_settings().cli_version == CLI_VERSION
+    assert load_settings().agent_engine == AGENT_ENGINE
     monkeypatch.setenv("KHS_CLI_VERSION", "99.2.0-rc.1")
     with pytest.raises(ValueError, match="image release"):
         load_settings()

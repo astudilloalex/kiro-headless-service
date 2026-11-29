@@ -11,12 +11,11 @@ import time
 from pathlib import Path
 
 from kiro_headless_service.domain.model import RuntimeFailure
-from kiro_headless_service.infrastructure.installer import fetch
+from kiro_headless_service.infrastructure.installer import fetch, required_binaries
 from kiro_headless_service.infrastructure.release import RELEASE
 
 DEFAULT_CACHE = "/tmp/kiro-service/cli"
 MANIFEST = Path(__file__).resolve().parents[1] / "kiro-release.json"
-BINARIES = ("kiro-cli", "kiro-cli-chat", "kiro-cli-term")
 
 
 def architecture() -> str:
@@ -55,12 +54,18 @@ def valid_cache(path: Path) -> bool:
             }.items()
         ):
             return False
-        for name in BINARIES:
+        names = required_binaries(RELEASE)
+        hashes = data.get("binaries")
+        if not isinstance(hashes, dict) or set(hashes) != set(names):
+            return False
+        if {item.name for item in (path / "bin").iterdir()} != set(names):
+            return False
+        for name in names:
             binary = path / "bin" / name
             if binary.is_symlink() or not binary.is_file() or not os.access(binary, os.X_OK):
                 return False
             with binary.open("rb") as stream:
-                if hashlib.file_digest(stream, "sha256").hexdigest() != data["binaries"][name]:
+                if hashlib.file_digest(stream, "sha256").hexdigest() != hashes[name]:
                     return False
         return True
     except (OSError, ValueError, KeyError, TypeError):

@@ -18,6 +18,29 @@ from urllib.parse import urljoin, urlsplit
 INDEX_URL = "https://prod.download.cli.kiro.dev/stable/index.json"
 TRIPLES = {"amd64": "x86_64-unknown-linux-gnu", "arm64": "aarch64-unknown-linux-gnu"}
 VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][0-9A-Za-z.-]+)?$")
+BINARY_NAME = re.compile(r"kiro-cli(?:-[a-z0-9]+)*\Z")
+
+
+def required_binaries(metadata: dict[str, Any]) -> tuple[str, ...]:
+    """The pinned manifest declares the exact executable layout of the release."""
+    names = metadata.get("binaries")
+    if "binaries" not in metadata:
+        # Older external manifests predate the layout field. Kiro 3 ships standalone;
+        # preserve the legacy companion layout for explicit 2.x/older release installs.
+        version = metadata.get("version", "")
+        if not isinstance(version, str) or not VERSION.fullmatch(version):
+            raise ValueError("release metadata needs an explicit version")
+        names = ["kiro-cli"]
+        if int(version.split(".", 1)[0]) < 3:
+            names.extend(("kiro-cli-chat", "kiro-cli-term"))
+    if (
+        not isinstance(names, list)
+        or any(not isinstance(name, str) or not BINARY_NAME.fullmatch(name) for name in names)
+        or "kiro-cli" not in names
+        or len(set(names)) != len(names)
+    ):
+        raise ValueError("release metadata needs unique, safe executable names including kiro-cli")
+    return tuple(names)
 
 
 def validate_package(package: dict[str, Any]) -> dict[str, Any]:
@@ -35,7 +58,7 @@ def validate_package(package: dict[str, Any]) -> dict[str, Any]:
 
 def resolve_package(version: str, arch: str, manifest: Path | None = None) -> dict[str, Any]:
     if not VERSION.fullmatch(version):
-        raise ValueError("version must be an explicit release number, for example 2.37.1")
+        raise ValueError("version must be an explicit release number, for example 3.7.1")
     if manifest:
         metadata = json.loads(manifest.read_text())
         if metadata.get("version") != version:
@@ -78,9 +101,13 @@ def fetch(
     manifest: Path | None = None,
 ) -> None:
     package = resolve_package(version, arch, manifest)
+    metadata = json.loads(manifest.read_text()) if manifest else {"version": version}
+    names = required_binaries(metadata)
     output.parent.mkdir(parents=True, exist_ok=True)
-    # Runtime preparation may use a small /tmp tmpfs. Stage large archives on the cache volume.
-    with tempfile.TemporaryDirectory(dir=output.parent) as temporary:
+    # Stage on the eventual output filesystem (including a mounted existing output directory).
+    # Runtime preparation may use a small /tmp tmpfs, so don't put the archive there implicitly.
+    staging_parent = output if output.is_dir() else output.parent
+    with tempfile.TemporaryDirectory(dir=staging_parent) as temporary:
         bundle_path = archive or Path(temporary) / "kiro.tar.gz"
         if not archive:
             with (
@@ -103,7 +130,7 @@ def fetch(
         staged = Path(temporary) / "bin"
         staged.mkdir()
         with tarfile.open(bundle_path, "r:gz") as bundle:
-            for name in ["kiro-cli", "kiro-cli-chat", "kiro-cli-term"]:
+            for name in names:
                 member = bundle.getmember("kirocli/bin/" + name)
                 if not member.isfile() or member.size > 300000000:
                     raise ValueError("unexpected binary archive member")
@@ -112,30 +139,38 @@ def fetch(
                 with (staged / name).open("wb") as target:
                     while chunk := source.read(1048576):
                         target.write(chunk)
-        # Validate/extract the entire archive before updating the build inputs.
-        binaries = output / "bin"
-        binaries.mkdir(parents=True, exist_ok=True)
-        for binary_source in staged.iterdir():
-            destination = binaries / binary_source.name
-            with binary_source.open("rb") as origin, destination.open("wb") as target:
-                while chunk := origin.read(1048576):
-                    target.write(chunk)
-            destination.chmod(0o755)
-        (output / "provenance.json").write_text(
+                (staged / name).chmod(0o755)
+        # Publish the verified layout as a unit, rather than keeping obsolete companions
+        # when an explicitly managed output directory is upgraded from a legacy release.
+        provenance = Path(temporary) / "provenance.json"
+        provenance.write_text(
             json.dumps(
                 {
                     "version": version,
                     "architecture": arch,
                     **package,
-                    "engine": json.loads(manifest.read_text()).get("engine", "v3")
-                    if manifest
-                    else "v3",
-                    "binaries": binary_hashes(binaries),
+                    "engine": metadata.get("engine", "v3"),
+                    "binaries": binary_hashes(staged),
                 },
                 indent=2,
             )
             + "\n"
         )
+        output.mkdir(parents=True, exist_ok=True)
+        binaries = output / "bin"
+        previous = Path(temporary) / "previous-bin"
+        had_previous = binaries.exists() or binaries.is_symlink()
+        if had_previous:
+            binaries.rename(previous)
+        try:
+            staged.rename(binaries)
+            provenance.replace(output / "provenance.json")
+        except OSError:
+            if not staged.exists() and binaries.exists():
+                binaries.rename(staged)
+            if had_previous:
+                previous.rename(binaries)
+            raise
     print(f"Verified Kiro {version} ({arch}) in {output}")
 
 
@@ -165,10 +200,6 @@ def main() -> None:
             raise ValueError("unsupported build architecture")
         metadata = json.loads(args.manifest.read_text())
         fetch(metadata["version"], args.arch, args.output, args.archive, args.manifest)
-        provenance = args.output / "provenance.json"
-        installed = json.loads(provenance.read_text())
-        installed["engine"] = metadata["engine"]
-        provenance.write_text(json.dumps(installed, indent=2) + "\n")
     except (
         ValueError,
         KeyError,

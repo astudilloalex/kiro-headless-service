@@ -6,7 +6,7 @@ events/SSE, OpenAI-compatible text/function Chat Completions and durable webhook
 frontend or graphical documentation.
 This is not an official Kiro product and does not expose every Kiro capability automatically.
 
-**This release pins Kiro CLI 2.37.1 and engine V3 in the CI-built public image's manifest.
+**This release pins Kiro CLI 3.7.1 and engine V3 in the CI-built public image's manifest.
 The worker downloads the verified CLI on the deployer's machine and caches it; a prepared
 cache supports installation without access to registries/download sites.** Deployers select
 an image tag/digest and configure their own agents and credentials. The image itself does not
@@ -25,7 +25,7 @@ flowchart LR
     Application --> Domain[Framework-free domain]
     Application --> PG[(PostgreSQL)]
     Runner[Separate Runner] --> PG
-    Runner --> Kiro[Kiro 2.37.1 / V3 subprocess]
+    Runner --> Kiro[Kiro 3.7.1 / V3 subprocess]
     Files[External native agent configuration] --> Application
     Kiro --> MCP[Approved MCP servers]
     Dispatcher[Independent Dispatcher] --> PG
@@ -174,8 +174,17 @@ uv run kiro-service worker
 
 For real source execution install exactly the release-manifest CLI and set `KHS_CLI_PATH`.
 The included installer reads that manifest, verifies size/SHA-256 and extracts selected regular
-members without executing the downloaded installer. CI performs the same operation in the
-Dockerfile. No binaries or secrets are committed to the repository.
+members without executing the downloaded installer. The 3.x release uses one standalone
+`kiro-cli` binary. To prepare and reuse the pinned version locally without replacing an existing
+global CLI, run:
+
+```sh
+uv run kiro-service prepare-runtime --cache-dir /tmp/kiro-service/cli
+export KHS_CLI_BOOTSTRAP=offline
+export KHS_CLI_CACHE_DIR=/tmp/kiro-service/cli
+```
+
+CI verifies the same download/cache path. No binaries or secrets are committed to the repository.
 
 ## API examples
 

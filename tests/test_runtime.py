@@ -8,6 +8,7 @@ from kiro_headless_service.application.contracts import JobRequest
 from kiro_headless_service.domain.model import RuntimeFailure
 from kiro_headless_service.infrastructure.config import Policy
 from kiro_headless_service.infrastructure.process import supervise
+from kiro_headless_service.infrastructure.release import AGENT_ENGINE, CLI_VERSION
 from kiro_headless_service.infrastructure.runtime import KiroRuntime, KiroStream
 
 
@@ -111,7 +112,7 @@ async def test_timeout_and_artifacts(settings, fake_cli):
 async def test_missing_key_and_wrong_version(settings, fake_cli, monkeypatch):
     monkeypatch.delenv("TEST_KIRO_KEY")
     with pytest.raises(RuntimeFailure, match="KIRO_CREDENTIAL_MISSING"):
-        await KiroRuntime(str(fake_cli), settings.temp_dir).check("2.37.1", "env:TEST_KIRO_KEY")
+        await KiroRuntime(str(fake_cli), settings.temp_dir).check(CLI_VERSION, "env:TEST_KIRO_KEY")
     monkeypatch.setenv("TEST_KIRO_KEY", "invalid-test-key")
     with pytest.raises(RuntimeFailure, match="KIRO_VERSION_MISMATCH"):
         await KiroRuntime(str(fake_cli), settings.temp_dir).check("0.0.0", "env:TEST_KIRO_KEY")
@@ -119,10 +120,10 @@ async def test_missing_key_and_wrong_version(settings, fake_cli, monkeypatch):
 
 async def test_ci_release_is_enforced_in_snapshots(settings, fake_cli):
     snap = snapshot(settings)
-    assert snap["cli_version"] == "2.37.1" and snap["agent_engine"] == "v3"
+    assert snap["cli_version"] == CLI_VERSION and snap["agent_engine"] == AGENT_ENGINE
     output = await KiroRuntime(str(fake_cli), settings.temp_dir).execute(snap, "hello", discard)
     assert output.text == "Runtime reply"
-    snap["cli_version"] = "2.26.1"
+    snap["cli_version"] = "2.37.1"
     with pytest.raises(RuntimeFailure, match="JOB_RELEASE_INCOMPATIBLE"):
         await KiroRuntime(str(fake_cli), settings.temp_dir).execute(snap, "hello", discard)
 
@@ -165,3 +166,34 @@ async def test_process_group_cleanup(tmp_path):
 async def test_malformed_envelopes(settings, record):
     with pytest.raises(RuntimeFailure):
         await KiroStream(snapshot(settings), discard).line(json.dumps(record).encode())
+
+
+async def test_kiro_371_sandbox_status_is_private_and_counted(settings):
+    events = []
+
+    async def emit(kind, data):
+        events.append((kind, data))
+
+    stream = KiroStream(snapshot(settings), emit)
+    await stream.line(b'{"type":"runStarted","data":{"engine":"v3","payloadSchema":"acp"}}')
+    # Sanitized shape observed in an actual 3.7.1 headless run.
+    await stream.line(
+        b'{"type":"sandboxStatus","data":{"sessionId":"fixture","status":"disabled"}}'
+    )
+    assert stream.records == 2 and not stream.finished
+    assert events == [("progress", {"phase": "runtime_started"})]
+    await stream.line(
+        b'{"type":"runFinished","data":{"status":"success","stopReason":"end_turn",'
+        b'"finalText":"OK","finalTextTruncated":false}}'
+    )
+    assert stream.finished and stream.text == "OK"
+    with pytest.raises(RuntimeFailure, match="RUNTIME_PROTOCOL_TRAILING_RECORD"):
+        await stream.line(b'{"type":"sandboxStatus","data":{"status":"disabled"}}')
+
+
+@pytest.mark.parametrize("data", [{}, {"status": None}, {"status": 1}, {"status": ""}])
+async def test_malformed_sandbox_status_fails_closed(settings, data):
+    stream = KiroStream(snapshot(settings), discard)
+    await stream.line(b'{"type":"runStarted","data":{}}')
+    with pytest.raises(RuntimeFailure, match="RUNTIME_PROTOCOL_MALFORMED"):
+        await stream.line(json.dumps({"type": "sandboxStatus", "data": data}).encode())

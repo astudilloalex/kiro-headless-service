@@ -63,6 +63,7 @@ def chat(prompt, agent):
     user = message_text(next(m for m in reversed(messages) if m["role"] == "user"))
     results = [m for m in messages if m["role"] == "tool"]
     emit("runStarted", {"payloadSchema": "acp", "acpProtocolVersion": 1})
+    emit("sandboxStatus", {"sessionId": "test", "status": "disabled"})
     if user == "chat:fail-before":
         emit("runError", {"stage": "prompt"})
         sys.exit(1)
@@ -120,7 +121,7 @@ def chat(prompt, agent):
 
 
 if "--version" in sys.argv:
-    print("kiro-cli 2.37.1")
+    print("kiro-cli 3.7.1")
     sys.exit(0)
 if "--help" in sys.argv:
     print(
@@ -195,6 +196,7 @@ if "scenario:mcp" in prompt:
         sys.exit(3)
 
 emit("runStarted", {"payloadSchema": "acp", "acpProtocolVersion": 1})
+emit("sandboxStatus", {"sessionId": "test", "status": "disabled"})
 if "scenario:malformed" in prompt:
     print("not json", flush=True)
     sys.exit(0)

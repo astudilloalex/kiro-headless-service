@@ -5,6 +5,7 @@ import os
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 
 def call(base, token, path, body=None, *, timeout=5):
@@ -46,9 +47,14 @@ def main():
     token = os.environ["SERVICE_API_TOKEN"]
     wait_for_ready(base, token)
     capabilities = call(base, token, "/v1/capabilities")
+    release = json.loads(
+        (
+            Path(__file__).resolve().parents[1] / "src/kiro_headless_service/kiro-release.json"
+        ).read_text()
+    )
     assert capabilities["engine"] == "simulated"
-    assert capabilities["cli_version"] == "2.37.1"
-    assert capabilities["agent_engine"] == "v3"
+    assert capabilities["cli_version"] == release["version"]
+    assert capabilities["agent_engine"] == release["engine"]
     assert {agent["id"] for agent in call(base, token, "/v1/agents")} >= {
         "concise",
         "reviewer",
