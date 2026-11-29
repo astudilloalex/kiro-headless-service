@@ -1,0 +1,6 @@
+[Quadlet]
+DefaultDependencies=false
+
+[Network]
+Driver=bridge
+Internal=true

@@ -1,0 +1,23 @@
+[Quadlet]
+DefaultDependencies=false
+
+[Unit]
+Description=PostgreSQL for Kiro Headless Service
+
+[Container]
+Image=localhost/khs-postgres:17.11-bookworm
+Pull=never
+Network=khs-private.network
+NetworkAlias=postgres
+Volume=khs-pgdata.volume:/var/lib/postgresql/data
+EnvironmentFile=%h/.config/kiro-headless/postgres.env
+HealthCmd=pg_isready -h 127.0.0.1 -U kiro -d kiro
+HealthInterval=5s
+HealthTimeout=3s
+HealthRetries=20
+Notify=healthy
+
+[Service]
+TimeoutStartSec=180
+Restart=on-failure
+RestartSec=5s

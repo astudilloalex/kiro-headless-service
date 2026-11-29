@@ -134,9 +134,10 @@ API, migrations, dispatcher-only and explicitly simulated workers do not downloa
 podman build -t kiro-headless-service:local .
 ```
 
-For restricted servers, import the OCI images and a prepared CLI cache, then use
-[offline installation](docs/offline-installation.md) with `compose.offline.yaml`. That mode
-performs no CLI download. Real inference still requires the permitted connection to Kiro.
+For restricted servers, import the OCI images and a prepared CLI cache. Follow the
+[rootless Podman Quadlet air-gapped guide (español)](docs/podman-quadlet-air-gapped.md)
+for a systemd-managed deployment, or the [offline Compose guide](docs/offline-installation.md)
+for `compose.offline.yaml`. Real inference requires an approved connection to Kiro.
 [Publishing](docs/publishing.md) explains release tags and public package visibility.
 
 Rootless Compose maps the invoking host user to container UID/GID 10001 so owner-readable

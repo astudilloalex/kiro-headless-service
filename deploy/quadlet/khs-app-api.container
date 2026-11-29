@@ -1,0 +1,15 @@
+[Unit]
+Description=Kiro HTTP API
+Requires=khs-app-migrate.service
+After=khs-app-migrate.service
+
+[Container]
+Exec=api
+PublishPort=127.0.0.1:8000:8000
+
+[Service]
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=default.target
