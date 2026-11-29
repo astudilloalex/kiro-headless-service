@@ -1,0 +1,181 @@
+{
+  "n8n_version": "2.45.7",
+  "node_versions": {
+    "chatTrigger": 1.5,
+    "agent": 3.1,
+    "lmChatOpenAi": 1.3,
+    "toolCode": 1.3
+  },
+  "langchain_openai_version": "1.4.4",
+  "note": "Captured POST bodies from the standard n8n OpenAI Chat Model in a disposable workflow. Tool call IDs and random tool results are replaced with synthetic values; no headers, IDs of workflows/credentials, or secrets are included.",
+  "requests": {
+    "json": {
+      "first": {
+        "model": "kiro",
+        "stream": false,
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "obtener_codigo",
+              "description": "Returns a new unpredictable code. Call once; no arguments are needed.",
+              "parameters": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": {},
+                "$schema": "http://json-schema.org/draft-07/schema#"
+              },
+              "strict": false
+            }
+          }
+        ],
+        "messages": [
+          {
+            "role": "system",
+            "content": "When asked for a code, call obtener_codigo exactly once. After the tool returns, reply with only the code, with no additional text. Do not invent a code."
+          },
+          {
+            "role": "user",
+            "content": "Call obtener_codigo once and reply with the code only."
+          }
+        ]
+      },
+      "after_tool": {
+        "model": "kiro",
+        "stream": false,
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "obtener_codigo",
+              "description": "Returns a new unpredictable code. Call once; no arguments are needed.",
+              "parameters": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": {},
+                "$schema": "http://json-schema.org/draft-07/schema#"
+              },
+              "strict": false
+            }
+          }
+        ],
+        "messages": [
+          {
+            "role": "system",
+            "content": "When asked for a code, call obtener_codigo exactly once. After the tool returns, reply with only the code, with no additional text. Do not invent a code."
+          },
+          {
+            "role": "user",
+            "content": "Call obtener_codigo once and reply with the code only."
+          },
+          {
+            "role": "assistant",
+            "content": [],
+            "tool_calls": [
+              {
+                "id": "call_fixture_json",
+                "type": "function",
+                "function": {
+                  "name": "obtener_codigo",
+                  "arguments": "{}"
+                }
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "[{\"response\":\"N7Q4FIXTURE\"}]",
+            "tool_call_id": "call_fixture_json"
+          }
+        ]
+      }
+    },
+    "stream": {
+      "first": {
+        "model": "kiro",
+        "stream": true,
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "obtener_codigo",
+              "description": "Returns a new unpredictable code. Call once; no arguments are needed.",
+              "parameters": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": {},
+                "$schema": "http://json-schema.org/draft-07/schema#"
+              },
+              "strict": false
+            }
+          }
+        ],
+        "stream_options": {
+          "include_usage": true
+        },
+        "messages": [
+          {
+            "role": "system",
+            "content": "When asked for a code, call obtener_codigo exactly once. After the tool returns, reply with only the code, with no additional text. Do not invent a code."
+          },
+          {
+            "role": "user",
+            "content": "Call obtener_codigo once and reply with the code only."
+          }
+        ]
+      },
+      "after_tool": {
+        "model": "kiro",
+        "stream": true,
+        "tools": [
+          {
+            "type": "function",
+            "function": {
+              "name": "obtener_codigo",
+              "description": "Returns a new unpredictable code. Call once; no arguments are needed.",
+              "parameters": {
+                "type": "object",
+                "properties": {},
+                "additionalProperties": {},
+                "$schema": "http://json-schema.org/draft-07/schema#"
+              },
+              "strict": false
+            }
+          }
+        ],
+        "stream_options": {
+          "include_usage": true
+        },
+        "messages": [
+          {
+            "role": "system",
+            "content": "When asked for a code, call obtener_codigo exactly once. After the tool returns, reply with only the code, with no additional text. Do not invent a code."
+          },
+          {
+            "role": "user",
+            "content": "Call obtener_codigo once and reply with the code only."
+          },
+          {
+            "role": "assistant",
+            "content": [],
+            "tool_calls": [
+              {
+                "id": "call_fixture_stream",
+                "type": "function",
+                "function": {
+                  "name": "obtener_codigo",
+                  "arguments": "{}"
+                }
+              }
+            ]
+          },
+          {
+            "role": "tool",
+            "content": "[{\"response\":\"N8K5FIXTURE\"}]",
+            "tool_call_id": "call_fixture_stream"
+          }
+        ]
+      }
+    }
+  }
+}

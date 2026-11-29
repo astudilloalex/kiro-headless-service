@@ -23,6 +23,8 @@ All ordinary settings require coordinated API/worker restart. Accepted jobs keep
 | `KHS_TEMP_DIR` (`temp_dir`) | Writable root for disposable execution directories | no | `"/tmp/kiro-service"` | See notes | yes |
 | `KHS_REQUIRE_OS_SANDBOX` (`require_os_sandbox`) | Mandatory OS sandbox request; true fails explicitly in this adapter | no | `false` | See notes | yes |
 | `KHS_MODELS` (`models`) | Allowed explicit native-agent/request model IDs; empty permits provider default only | no | `[]` | See notes | yes |
+| `KHS_CHAT_PROFILE` (`chat_profile`) | Profile behind the Chat Completions `kiro` alias; each caller must be authorized for it | no | `"default"` | ID of a configured profile | yes |
+| `KHS_CHAT_MODEL` (`chat_model`) | Native model passed to Kiro for the `kiro` alias; null uses the CLI default | no | `null` | Must be present in `models` when set | yes |
 | `KHS_CONSUMERS` (`consumers`) | Token references and profile/agent/MCP permissions with per-consumer quotas | at least one | `{}; invalid until configured` | See notes | yes |
 | `KHS_PROFILES` (`profiles`) | Service instructions, tool ceilings, default-agent permission rules, result formats and deadlines | no | `default: text, no tools, empty permission rules, timeout 120s` | See notes | yes |
 | `KHS_MCP_SERVERS` (`mcp_servers`) | Installed stdio or remote header-auth servers; native agents may declare explicit servers too | no | `{}` | See notes | yes |
@@ -36,16 +38,16 @@ All ordinary settings require coordinated API/worker restart. Accepted jobs keep
 | `KHS_MAX_ARTIFACTS` (`max_artifacts`) | Maximum direct exported files | no | `10` | minimum=0, maximum=100 | yes |
 | `KHS_MAX_ARTIFACT_BYTES` (`max_artifact_bytes`) | Maximum bytes per exported file | no | `1048576` | minimum=1, maximum=8388608 | yes |
 | `KHS_MAX_ARTIFACTS_BYTES` (`max_artifacts_bytes`) | Maximum combined exported bytes | no | `4194304` | minimum=1, maximum=33554432 | yes |
-| `KHS_MAX_HISTORY_MESSAGES` (`max_history_messages`) | Maximum stored session messages including failed turns | no | `100` | minimum=2, maximum=1000 | yes |
+| `KHS_MAX_HISTORY_MESSAGES` (`max_history_messages`) | Maximum stored session messages including failed turns, or messages in one Chat Completions request | no | `100` | minimum=2, maximum=1000 | yes |
 | `KHS_MAX_CONTEXT_BYTES` (`max_context_bytes`) | Replay prompt, instructions and captured resource byte budget | no | `262144` | minimum=1024, maximum=2097152 | yes |
 | `KHS_LEASE_SECONDS` (`lease_seconds`) | Reservation duration; renewal/heartbeat every third; heartbeat expiry twice this | no | `30` | minimum=6, maximum=300 | yes |
 | `KHS_MAX_ATTEMPTS` (`max_attempts`) | Total attempts; retries only for confirmed pre-launch failures | no | `2` | minimum=1, maximum=5 | yes |
 | `KHS_POLL_SECONDS` (`poll_seconds`) | Idle queue/dispatcher poll interval | no | `0.5` | minimum=0.05, maximum=10 | yes |
-| `KHS_RETENTION_SECONDS` (`retention_seconds`) | Terminal job/result/event/artifact/outbox retention | no | `604800` | minimum=60 | yes |
+| `KHS_RETENTION_SECONDS` (`retention_seconds`) | Terminal job/result/event/private chat text/artifact/outbox retention | no | `604800` | minimum=60 | yes |
 | `KHS_SESSION_RETENTION_SECONDS` (`session_retention_seconds`) | Inactive session/message retention | no | `2592000` | minimum=60 | yes |
 | `KHS_NOTIFICATION_ATTEMPTS` (`notification_attempts`) | Maximum delivery leases, including ambiguous delivery crashes | no | `8` | minimum=1, maximum=30 | yes |
 | `KHS_NOTIFICATION_BASE_SECONDS` (`notification_base_seconds`) | Exponential retry base; delay capped at one hour | no | `5` | minimum=1, maximum=300 | yes |
-| `KHS_SSE_ENABLED` (`sse_enabled`) | Optional resumable event streams | no | `false` | See notes | yes |
+| `KHS_SSE_ENABLED` (`sse_enabled`) | Enables resumable job event streams and Chat Completions SSE | no | `false` | See notes | yes |
 | `KHS_LOG_LEVEL` (`log_level`) | Structured logging threshold; content remains omitted | no | `"INFO"` | enum=['DEBUG', 'INFO', 'WARNING', 'ERROR'] | yes |
 
 Release metadata is not runtime configuration:
@@ -79,5 +81,5 @@ Native configuration rules:
 - Consumers list agent and MCP IDs they may use. A native agent requiring an unauthorized MCP fails; it cannot expand consumer permissions. Inline native MCP definitions must not conflict with another configured server of the same ID.
 - Secret files must be mounted separately and readable by the relevant process. Put the same kiro_key_ref in the common service JSON; only the worker needs the actual provider secret mount. Never store resolved credentials in prompts, resources, MCP arguments or URLs.
 - Request body 256 KiB; input 128 KiB JSON-encoded UTF-8; metadata 4096 JSON characters; schema 32768 JSON characters; at most 16 unique requested MCP IDs. JSON nesting 64; non-finite numbers, NUL and unpaired surrogates rejected.
-- Requested deadline 1–3600s; output 128–8388608 bytes. Effective values clamp to applicable profile/server ceilings. Pagination 1–200 with exclusive nonnegative cursors. SSE connections last at most 30 seconds.
+- Requested deadline 1–3600s; output 128–8388608 bytes. Effective values clamp to applicable profile/server ceilings. Pagination 1–200 with exclusive nonnegative cursors. Job event SSE connections last at most 30 seconds. Chat Completions HTTP waits (including the queue) use the lesser of the configured profile timeout and server ceiling; see [n8n integration](n8n.md).
 - Results use object-form Draft 2020-12 schemas with local references only; regex keywords are unsupported and format assertion is not promised.

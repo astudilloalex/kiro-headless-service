@@ -13,6 +13,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from starlette.exceptions import HTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from kiro_headless_service.api.chat import register_chat_routes
 from kiro_headless_service.api.models import (
     ArtifactView,
     ErrorEnvelope,
@@ -125,6 +126,20 @@ def create_app(settings: Settings, store: Store | None = None) -> FastAPI:
 
     @app.exception_handler(RequestValidationError)
     async def invalid(request: Request, exc: RequestValidationError) -> JSONResponse:
+        if request.url.path == "/v1/chat/completions":
+            fields = sorted(
+                {
+                    str(error["loc"][1])
+                    if re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_]{0,63}", str(error["loc"][1]))
+                    else "unknown option"
+                    for error in exc.errors()
+                    if len(error["loc"]) > 1 and error["loc"][0] == "body"
+                }
+            )
+            detail = "Invalid or unsupported Chat Completions request"
+            if fields:
+                detail += ": " + ", ".join(fields)
+            return await service_error(request, ServiceError("INVALID_CHAT_REQUEST", detail, 422))
         return await service_error(
             request, ServiceError("INVALID_INPUT", "Request validation failed", 422)
         )
@@ -149,6 +164,7 @@ def create_app(settings: Settings, store: Store | None = None) -> FastAPI:
         max_length=128,
         pattern=r"^[a-zA-Z0-9._:-]+$",
     )
+    register_chat_routes(app, settings, store, service, auth, key_header)
 
     @app.get("/health/live", tags=["health"])
     def live() -> dict[str, str]:

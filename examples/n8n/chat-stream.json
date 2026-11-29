@@ -1,0 +1,119 @@
+{
+  "name": "Kiro Chat Model - STREAM",
+  "nodes": [
+    {
+      "parameters": {
+        "public": false,
+        "options": {
+          "responseMode": "streaming"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        0,
+        0
+      ],
+      "id": "71c78ffa-aada-4462-91b6-7191944dccb2",
+      "name": "When chat message received",
+      "webhookId": "0e3cdba8-3111-4e6a-be73-5168dcd3c363"
+    },
+    {
+      "parameters": {
+        "options": {
+          "systemMessage": "When asked for a code, call obtener_codigo exactly once. After the tool returns, reply with only the code, with no additional text. Do not invent a code.",
+          "maxIterations": 3,
+          "returnIntermediateSteps": true,
+          "passthroughBinaryImages": false,
+          "enableStreaming": true
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        300,
+        0
+      ],
+      "id": "72ff89dc-0d84-4b0e-befe-c2938eb961a3",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "kiro"
+        },
+        "responsesApiEnabled": false,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        220,
+        210
+      ],
+      "id": "9b3ef5f3-23f7-4f39-8392-ebc99faa642f",
+      "name": "OpenAI Chat Model"
+    },
+    {
+      "parameters": {
+        "description": "Returns a new unpredictable code. Call once; no arguments are needed.",
+        "language": "javaScript",
+        "jsCode": "return 'N' + Math.random().toString(36).slice(2).toUpperCase() + Math.random().toString(36).slice(2).toUpperCase();",
+        "specifyInputSchema": true,
+        "schemaType": "manual",
+        "inputSchema": "{\"type\":\"object\",\"properties\":{},\"additionalProperties\":true}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.toolCode",
+      "typeVersion": 1.3,
+      "position": [
+        440,
+        210
+      ],
+      "id": "6b359b07-3f84-4367-9037-403628eb1b21",
+      "name": "obtener_codigo"
+    }
+  ],
+  "connections": {
+    "When chat message received": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "obtener_codigo": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all"
+  },
+  "active": false
+}

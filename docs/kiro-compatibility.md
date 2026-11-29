@@ -41,10 +41,13 @@ Successful completion requires exit zero and a successful nontruncated end_turn 
 Business JSON Schema validation is a separate service step. Conversation continuity reconstructs
 service history; there is no ACP/native session recovery claim.
 
-No valid KIRO_API_KEY was available. Native agent `validate` on the real CLI required login
-and was not completed; it is not counted as provider validation. Version/help/settings checks
-used no inference. Successful V3 inference and actual provider MCP invocation remain opt-in
-checks. Subprocess doubles explicitly simulate the protocol and never certify the provider.
+The earlier 2026-11-03 verification had no valid KIRO_API_KEY. Native agent `validate` on the
+real CLI required login and was not completed; it is not counted as provider validation.
+Version/help/settings checks used no inference. On 2026-11-29 a credentialed actual V3
+headless smoke, the n8n Chat Completions tool-calling workflows (JSON and SSE), and an
+incremental real-provider text SSE probe all passed; see [verification ledger](verification.md#real-kiro-provider-follow-up).
+Actual native provider-side MCP invocation and proxy/private-endpoint inference remain
+unverified. Subprocess doubles explicitly simulate the protocol and never certify the provider.
 
 amd64 version/help executed locally. arm64 archives are pinned and CI includes native arm64
 CLI checks, but that hosted job was not run from this environment. The public bootstrap amd64

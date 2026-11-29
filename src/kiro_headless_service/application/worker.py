@@ -1,5 +1,4 @@
 import asyncio
-import json
 import logging
 from typing import Any
 from uuid import uuid4
@@ -7,7 +6,8 @@ from uuid import uuid4
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import ValidationError
 
-from kiro_headless_service.application.contracts import bounded_json
+from kiro_headless_service.application.chat import CHAT_FRAGMENT, validated_chat_result
+from kiro_headless_service.application.contracts import parse_json
 from kiro_headless_service.application.ports import ExecutionPort, NotificationPort, PersistencePort
 from kiro_headless_service.application.service import build_prompt
 from kiro_headless_service.domain.model import RuntimeFailure, State
@@ -24,24 +24,13 @@ def validate_result(text: str, snapshot: dict[str, Any], usage: dict[str, Any]) 
     if fmt["type"] == "text":
         return {"format": "text", "text": text, "usage": usage}
     try:
-
-        def reject_constant(value: str) -> None:
-            raise ValueError("non-finite JSON constant")
-
-        def unique_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-            value: dict[str, Any] = {}
-            for key, item in pairs:
-                if key in value:
-                    raise ValueError("duplicate JSON object member")
-                value[key] = item
-            return value
-
-        data = json.loads(text, parse_constant=reject_constant, object_pairs_hook=unique_pairs)
-        bounded_json(data)
+        data = parse_json(text)
         if fmt["type"] == "json_schema":
             Draft202012Validator(fmt["schema"]).validate(data)
     except (ValueError, ValidationError, RecursionError) as exc:
         raise RuntimeFailure("INVALID_RESULT") from exc
+    if snapshot.get("chat"):
+        return validated_chat_result(data, snapshot, usage)
     return {"format": fmt["type"], "data": data, "usage": usage}
 
 
@@ -55,15 +44,31 @@ class Runner:
         if job is None:
             return False
         snapshot = job["snapshot"]
+        published: list[str] = []
+        published_bytes = 0
 
         async def emit(kind: str, data: dict[str, Any]) -> None:
-            accepted = await asyncio.to_thread(
-                self.store.append_event,
-                job["id"],
-                job["token"],
-                kind,
-                data,
-            )
+            nonlocal published_bytes
+            if kind == CHAT_FRAGMENT:
+                fragment = data.get("text")
+                if not snapshot.get("chat") or not isinstance(fragment, str) or "\x00" in fragment:
+                    raise RuntimeFailure("INVALID_RESULT")
+                if not fragment:
+                    return
+                published_bytes += len(fragment.encode())
+                if published_bytes > snapshot["output_bytes"]:
+                    raise RuntimeFailure("RUNTIME_OUTPUT_LIMIT")
+                if len(published) >= snapshot["max_events"]:
+                    raise RuntimeFailure("RUNTIME_EVENT_LIMIT")
+                accepted = await asyncio.to_thread(
+                    self.store.append_chat_fragment, job["id"], job["token"], fragment
+                )
+                if accepted:
+                    published.append(fragment)
+            else:
+                accepted = await asyncio.to_thread(
+                    self.store.append_event, job["id"], job["token"], kind, data
+                )
             if not accepted:
                 raise RuntimeFailure("EXECUTION_CANCELLED_OR_LEASE_LOST")
 
@@ -78,6 +83,11 @@ class Runner:
             prompt = build_prompt(snapshot, history)
             if (
                 len(history) + (2 if job["session_id"] else 0) > snapshot["max_history_messages"]
+                or (
+                    snapshot.get("chat")
+                    and len(snapshot["request"]["input"]["messages"])
+                    > snapshot["max_history_messages"]
+                )
                 or len(prompt.encode())
                 + len(snapshot["instructions"].encode())
                 + snapshot.get("context_resource_bytes", 0)
@@ -93,7 +103,13 @@ class Runner:
                         raise RuntimeFailure("EXECUTION_CANCELLED_OR_LEASE_LOST")
                     if done:
                         output = task.result()
-                        result = validate_result(output.text, snapshot, output.usage)
+                        validated = validate_result(output.text, snapshot, output.usage)
+                        if published and (
+                            validated["format"] != "text"
+                            or not validated["text"].startswith("".join(published))
+                        ):
+                            raise RuntimeFailure("CHAT_OUTPUT_MISMATCH")
+                        result = validated
                         artifacts = output.artifacts
                         state = State.SUCCEEDED
                         break

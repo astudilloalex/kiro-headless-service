@@ -108,6 +108,16 @@ def test_settings_precedence_and_incompatibility(settings, monkeypatch, tmp_path
         Settings(**{**settings.model_dump(), "profiles": {"default": {"tools": ["*"]}}})
 
 
+def test_chat_alias_requires_configured_profile_and_model(settings):
+    data = settings.model_dump(mode="json", by_alias=True)
+    with pytest.raises(ValidationError):
+        Settings(**{**data, "chat_profile": "missing"})
+    with pytest.raises(ValidationError):
+        Settings(**{**data, "chat_model": "missing"})
+    configured = Settings(**{**data, "models": ["native"], "chat_model": "native"})
+    assert configured.chat_model == "native" and configured.chat_profile == "default"
+
+
 def test_terminal_transitions():
     transition("QUEUED", State.RUNNING)
     transition("RUNNING", State.SUCCEEDED)

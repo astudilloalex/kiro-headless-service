@@ -1,18 +1,24 @@
 # Errors and diagnosis
 
 HTTP errors contain `error.code`, safe `message` and `correlation_id`. Runtime codes appear
-on terminal job status; unsuccessful jobs never expose partial results.
+on terminal job status; unsuccessful jobs never expose a persisted successful result. Chat
+Completions SSE can have delivered provisional text before a failure; an SSE error rather
+than a finish reason or `[DONE]` terminates such a response.
 
 | Condition | Code / status | Resolution |
 |---|---|---|
 | Invalid input | INVALID_INPUT / 422 | Follow OpenAPI; unknown fields are rejected |
+| Unsupported/invalid Chat Completions request | INVALID_CHAT_REQUEST / 422 | Keep to the documented text/function subset; leave unsupported n8n options unset |
+| Unknown chat alias | MODEL_NOT_FOUND / 404 | Select `kiro` in the OpenAI Chat Model node |
+| Invalid prior tool call/result IDs or JSON | INVALID_TOOL_HISTORY / 422 | Send the ordered conversation, including exactly one tool result for each prior call ID |
+| Duplicate/invalid/unsupported function schema | INVALID_TOOL_SCHEMA / 422 | Use the supported bounded JSON Schema subset and distinct function names |
 | Oversized body | REQUEST_TOO_LARGE / 413 | Reduce below 256 KiB |
 | Wrong API token | UNAUTHENTICATED / 401 | Supply the independent consumer bearer token |
 | Unauthorized selection | ACCESS_DENIED / 403 | Check administrator permissions |
 | Missing/other consumer's resource | NOT_FOUND / 404 | Check owner and retention |
 | Key reused with different input | IDEMPOTENCY_CONFLICT / 409 | Use another key |
 | Session busy/closed | SESSION_CONFLICT / 409 | Wait/cancel active work or create a session |
-| History/context limit | CONTEXT_LIMIT / 409 | Start another conversation explicitly |
+| History/context limit | CONTEXT_LIMIT / 409 (sessions), 422 (Chat Completions) | Start another conversation explicitly or shorten the supplied chat history |
 | Queue full | QUOTA_EXCEEDED / 429 | Back off |
 | Disabled model/SSE | CAPABILITY_UNAVAILABLE / 422 | Query enabled capabilities |
 | Missing worker/migration | NOT_READY / 503 | Run diagnose and apply migrations |
@@ -33,11 +39,20 @@ on terminal job status; unsuccessful jobs never expose partial results.
 | Protocol failure | RUNTIME_PROTOCOL_* | Check supported version; partial output is rejected |
 | Output/events too large | RUNTIME_OUTPUT_LIMIT / RUNTIME_EVENT_LIMIT / RUNTIME_STDERR_LIMIT | Reduce work or adjust trusted limits |
 | Timeout | EXECUTION_TIMED_OUT | Reconcile side effects before resubmitting |
+| Chat HTTP wait (including queue) expired | CHAT_WAIT_TIMEOUT / 504 | Check the worker/queue and profile timeout; a durable job is not cancelled by an HTTP timeout |
+| Chat execution cancelled | EXECUTION_CANCELLED / 409 | Check job state; a cancelled result is not a chat response |
 | Worker disappeared | EXECUTION_AMBIGUOUS_WORKER_* | Reconcile external changes; no automatic replay |
 | Bad business output | INVALID_RESULT | Change instructions/schema; no extraction/repair |
+| Invalid generated function arguments | INVALID_TOOL_CALL | Check the offered function/schema; the function call is not forwarded |
+| Provisional chat text disagrees with final output | CHAT_OUTPUT_MISMATCH | Discard the incomplete streamed turn; check the provider/protocol |
 | File rejected | ARTIFACT_* | Use bounded direct regular files under artifacts/ |
 | Literal credential exposure | SENSITIVE_OUTPUT_REJECTED | Fix trusted instructions/tools |
 
 `kiro-service diagnose` performs no inference and cannot prove provider acceptance or MCP
 availability. Raw provider stderr and exception strings are omitted from public logs. Use a
 separate controlled provider invocation for investigation; never include credentials in reports.
+
+For Chat Completions, worker failures before the first safe content/final decision normally
+return HTTP 502 (503 for a missing provider credential or runtime launch failure, 504 on
+execution timeout). Errors after SSE headers are JSON `data: {"error":...}` events without
+`[DONE]`. See [n8n integration](n8n.md) for details and idempotent retries.

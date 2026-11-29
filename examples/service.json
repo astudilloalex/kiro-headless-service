@@ -1,5 +1,6 @@
 {
   "engine": "kiro",
+  "chat_profile": "default",
   "consumers": {
     "example": {
       "token_ref": "env:SERVICE_API_TOKEN",

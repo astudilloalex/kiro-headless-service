@@ -42,3 +42,19 @@ Domain/application remain independent of Kiro commands and SQLAlchemy. No graphi
 - Docker daemon access is denied locally. Hosted CI, native arm64 execution and credentialed
   provider/proxy/private-endpoint inference were not performed. No publication/visibility
   change was performed. Full ledger: docs/verification.md.
+
+## Issue #1: n8n Chat Completions (2026-11-29)
+
+- [done] `GET /v1/models`, `POST /v1/chat/completions`, JSON and incremental SSE, and
+  caller-executed validated functions, sharing the existing queue and worker.
+- [done] Private fenced PostgreSQL fragments, per-consumer ownership, secret filtering,
+  idempotent replay, timeout/disconnection handling and unchanged public job events.
+- [done] Importable n8n JSON/streaming workflows and anonymized actual client requests.
+- [done] Full regression on disposable PostgreSQL: 165 passed, 1 opt-in provider test skipped;
+  Ruff, mypy, migration, OpenAPI and packaging checks passed.
+- [done] Separate credentialed Kiro CLI 2.37.1 / V3 headless smoke passed. Both n8n 2.45.7
+  workflows passed with real Kiro, each with a single tool execution and exact returned code.
+  A real SSE text probe delivered content while its durable job was still running.
+- [done] Evidence in [verification](docs/verification.md#n8n-chat-completions-issue-1) and
+  configuration in [n8n integration](docs/n8n.md). No production deployment or native MCP
+  verification was attempted for this issue.
