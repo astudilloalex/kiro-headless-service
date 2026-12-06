@@ -1,18 +1,18 @@
 {
-  "version": "3.7.1",
+  "version": "3.8.2",
   "engine": "v3",
   "binaries": ["kiro-cli"],
   "index_url": "https://prod.download.cli.kiro.dev/stable/index.json",
   "packages": {
     "amd64": {
-      "url": "https://prod.download.cli.kiro.dev/stable/3.7.1/kirocli-x86_64-linux.tar.gz",
-      "sha256": "bc0de1f17cfca1c623cfa76967e6b13e4248dc204074bc6b04baba7d05032bd4",
-      "size": 142287052
+      "url": "https://prod.download.cli.kiro.dev/stable/3.8.2/kirocli-x86_64-linux.tar.gz",
+      "sha256": "70f35929ff171198e99e498ef405c50f3a589b393c832623a4fe7a90b9963aa1",
+      "size": 142304786
     },
     "arm64": {
-      "url": "https://prod.download.cli.kiro.dev/stable/3.7.1/kirocli-aarch64-linux.tar.gz",
-      "sha256": "ac03b6419260aad544503e0b46c63e15ad6c6d9e5bcee816b9ac5f048f8d966c",
-      "size": 138419237
+      "url": "https://prod.download.cli.kiro.dev/stable/3.8.2/kirocli-aarch64-linux.tar.gz",
+      "sha256": "9c7845697cb20c2024dcba38e73f330336a6d9aaad44b955da0495f7aff0c7b7",
+      "size": 138455466
     }
   }
 }

@@ -164,7 +164,7 @@ def test_pinned_standalone_release_manifest():
     package = installer.resolve_package(
         CLI_VERSION, "amd64", Path("src/kiro_headless_service/kiro-release.json")
     )
-    assert CLI_VERSION == "3.7.1" and installer.required_binaries(RELEASE) == ("kiro-cli",)
+    assert CLI_VERSION == "3.8.2" and installer.required_binaries(RELEASE) == ("kiro-cli",)
     assert package["url"].endswith(f"/{CLI_VERSION}/kirocli-x86_64-linux.tar.gz")
 
 

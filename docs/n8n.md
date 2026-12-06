@@ -50,9 +50,10 @@ chat endpoint returns n8n's own incremental event protocol; the service itself s
 the OpenAI Chat Model node.
 
 The tested versions and observed execution evidence are in [verification](verification.md#n8n-chat-completions-issue-1).
-Both workflows passed with actual Kiro CLI 2.37.1 / V3 and were repeated successfully with
-the now-pinned **3.7.1 / V3** release on 2026-11-29. The [3.7.1 real-provider evidence](verification.md#real-provider-acceptance-on-371)
-records the tool round trips, provider protocol change and incremental text timing.
+Both workflows passed with actual Kiro CLI **3.8.2 / V3**, including caller-executed tools
+and streamed text. [3.8.2 acceptance results](verification.md#kiro-cli-382-acceptance-2026-12-06)
+and [earlier 3.7.1 results](verification.md#real-provider-acceptance-on-371) record the
+tool round trips and streaming observations.
 The [captured request fixture](../tests/fixtures/n8n_chat_completions_2_45_7.json) is anonymized
 and exercised by the HTTP integration suite. For reference, see the standard [OpenAI Chat Model](https://docs.n8n.io/integrations/builtin/cluster-nodes/sub-nodes/n8n-nodes-langchain.lmchatopenai/)
 and [AI Agent](https://docs.n8n.io/integrations/builtin/cluster-nodes/root-nodes/n8n-nodes-langchain.agent/tools-agent/)
