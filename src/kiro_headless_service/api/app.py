@@ -14,6 +14,7 @@ from starlette.exceptions import HTTPException
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from kiro_headless_service.api.chat import register_chat_routes
+from kiro_headless_service.api.chat_models import chat_size_message
 from kiro_headless_service.api.models import (
     ArtifactView,
     ErrorEnvelope,
@@ -23,7 +24,11 @@ from kiro_headless_service.api.models import (
     ResultView,
     SessionView,
 )
-from kiro_headless_service.application.contracts import JobRequest, SessionRequest
+from kiro_headless_service.application.contracts import (
+    JobRequest,
+    SessionRequest,
+    format_byte_limit,
+)
 from kiro_headless_service.application.service import JobService
 from kiro_headless_service.domain.model import TERMINAL, Consumer, ServiceError
 from kiro_headless_service.infrastructure.config import Policy, Settings
@@ -31,8 +36,9 @@ from kiro_headless_service.infrastructure.store import Store
 
 
 class RequestBoundary:
-    def __init__(self, app: ASGIApp):
+    def __init__(self, app: ASGIApp, max_body_bytes: int):
         self.app = app
+        self.max_body_bytes = max_body_bytes
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -49,13 +55,19 @@ class RequestBoundary:
             message = await receive()
             if message["type"] == "http.disconnect":
                 return
-            chunks.extend(message.get("body", b""))
-            if len(chunks) > 262144:
+            chunk = message.get("body", b"")
+            if len(chunks) + len(chunk) > self.max_body_bytes:
+                path = scope["path"].removeprefix(scope.get("root_path", ""))
+                detail = (
+                    chat_size_message("HTTP body", self.max_body_bytes)
+                    if path == "/v1/chat/completions"
+                    else f"HTTP body exceeds the limit of {format_byte_limit(self.max_body_bytes)}."
+                )
                 await JSONResponse(
                     {
                         "error": {
                             "code": "REQUEST_TOO_LARGE",
-                            "message": "Body exceeds 256 KiB",
+                            "message": detail,
                             "correlation_id": correlation,
                         }
                     },
@@ -63,6 +75,7 @@ class RequestBoundary:
                     headers={"X-Correlation-ID": correlation},
                 )(scope, receive, send)
                 return
+            chunks.extend(chunk)
             if not message.get("more_body", False):
                 break
         delivered = False
@@ -99,7 +112,7 @@ def create_app(settings: Settings, store: Store | None = None) -> FastAPI:
             code: {"model": ErrorEnvelope} for code in (400, 401, 403, 404, 409, 413, 422, 429, 503)
         },
     )
-    app.add_middleware(RequestBoundary)
+    app.add_middleware(RequestBoundary, max_body_bytes=settings.max_body_bytes)
     app.state.store, app.state.settings = store, settings
     bearer = HTTPBearer(auto_error=False)
 

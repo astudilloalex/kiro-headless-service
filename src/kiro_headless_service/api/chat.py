@@ -227,7 +227,11 @@ def register_chat_routes(
             raise ServiceError("ACCESS_DENIED", "Chat model profile is not authorized", 403)
         if body.stream and not settings.sse_enabled:
             raise ServiceError("CAPABILITY_UNAVAILABLE", "SSE is disabled", 422)
-        job_request = body.to_job(settings.chat_profile, settings.chat_model)
+        job_request = body.to_job(
+            settings.chat_profile,
+            settings.chat_model,
+            max_input_bytes=settings.max_chat_input_bytes,
+        )
         timeout = min(
             settings.profiles[settings.chat_profile].timeout_seconds, settings.max_timeout_seconds
         )

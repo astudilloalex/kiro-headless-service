@@ -3,7 +3,14 @@ from typing import Any, Literal, Self
 
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, model_validator
+from pydantic_core import PydanticCustomError
+
+DEFAULT_INPUT_BYTES = 128 * 1024
+
+
+def format_byte_limit(limit: int) -> str:
+    return f"{limit // 1024} KiB" if limit % 1024 == 0 else f"{limit} bytes"
 
 
 def bounded_json(value: Any) -> str:
@@ -105,9 +112,14 @@ class JobRequest(StrictModel):
     limits: Limits = Field(default_factory=Limits)
 
     @model_validator(mode="after")
-    def bounded(self) -> Self:
-        if not self.input or len(bounded_json(self.input).encode()) > 131072:
-            raise ValueError("input must be nonempty and at most 128 KiB")
+    def bounded(self, info: ValidationInfo) -> Self:
+        limit = (info.context or {}).get("max_input_bytes", DEFAULT_INPUT_BYTES)
+        if not self.input:
+            raise ValueError("input must be nonempty")
+        if len(bounded_json(self.input).encode()) > limit:
+            raise PydanticCustomError(
+                "input_too_large", "input exceeds {limit}", {"limit": format_byte_limit(limit)}
+            )
         if len(bounded_json(self.metadata)) > 4096:
             raise ValueError("metadata exceeds 4096 characters")
         if len(self.mcp_servers) != len(set(self.mcp_servers)):

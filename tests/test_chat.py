@@ -309,6 +309,69 @@ def test_invalid_tool_history_and_schema(chat_settings, store):
     assert job_count(store) == 0
 
 
+@pytest.mark.parametrize(
+    "settings, expected_status",
+    [({}, 422), ({"max_chat_input_bytes": 192 * 1024}, 200)],
+    indirect=["settings"],
+    ids=["default-128-KiB", "configured-192-KiB"],
+)
+async def test_150_kib_tool_result(chat_server, store, expected_status):
+    client, _ = chat_server
+    tool_result = "a" * (150 * 1024)
+    call = {
+        "id": "call_demo",
+        "type": "function",
+        "function": {"name": "leer_informe", "arguments": "{}"},
+    }
+    request = body(
+        messages=[
+            {"role": "user", "content": "Resume el informe"},
+            {"role": "assistant", "tool_calls": [call], "content": None},
+            {"role": "tool", "tool_call_id": call["id"], "content": tool_result},
+        ]
+    )
+    response = await client.post(PATH, headers=ALICE, json=request)
+    assert response.status_code == expected_status
+    if expected_status == 422:
+        error = response.json()["error"]
+        assert error["code"] == "INVALID_CHAT_REQUEST"
+        assert "chat input limit 128 KiB" in error["message"]
+        assert "Reduce tool output" in error["message"]
+        assert job_count(store) == 0
+    else:
+        completion = response.json()
+        assert completion["choices"][0]["finish_reason"] == "stop"
+        assert completion["choices"][0]["message"]["content"] == tool_result
+        assert store.job("alice", chat_job_id(completion))["state"] == State.SUCCEEDED
+
+
+@pytest.mark.parametrize("settings", [{"max_body_bytes": 300 * 1024}], indirect=True)
+async def test_configured_body_limit_accepts_escaped_unicode(chat_server):
+    client, _ = chat_server
+    wire = json.dumps(body("é" * 45000), ensure_ascii=True).encode()
+    assert 256 * 1024 < len(wire) < 300 * 1024
+    response = await client.post(
+        PATH, headers={**ALICE, "Content-Type": "application/json"}, content=wire
+    )
+    assert response.status_code == 200
+    assert response.json()["choices"][0]["message"]["content"] == "Chat reply"
+
+
+@pytest.mark.parametrize("settings", [{"max_chat_input_bytes": 192 * 1024}], indirect=True)
+def test_larger_chat_input_preserves_job_session_and_context_limits(chat_settings, store):
+    client = TestClient(create_app(chat_settings, store))
+    large_input = "a" * (150 * 1024)
+    session_id = client.post("/v1/sessions", json={}, headers=ALICE).json()["id"]
+    for path in ["/v1/jobs", f"/v1/sessions/{session_id}/messages"]:
+        response = client.post(path, json={"input": large_input}, headers=ALICE)
+        assert response.status_code == 422 and response.json()["error"]["code"] == "INVALID_INPUT"
+    chat_settings.max_context_bytes = 150 * 1024
+    for payload in [body(large_input), body(messages=[{"role": "user", "content": "a"}] * 101)]:
+        response = client.post(PATH, json=payload, headers=ALICE)
+        assert response.status_code == 422 and response.json()["error"]["code"] == "CONTEXT_LIMIT"
+    assert job_count(store) == 0
+
+
 async def test_incremental_socket_two_consumers_and_public_events(store, chat_server, fake_cli):
     client, _ = chat_server
     both_started = asyncio.Event()

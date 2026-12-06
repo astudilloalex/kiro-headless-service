@@ -4,15 +4,24 @@ from pydantic import Field, ValidationError
 
 from kiro_headless_service.application.chat import decision_format
 from kiro_headless_service.application.contracts import (
+    DEFAULT_INPUT_BYTES,
     JobRequest,
     ResponseFormat,
     StrictModel,
+    format_byte_limit,
     parse_json,
 )
 from kiro_headless_service.domain.model import ServiceError
 
 FunctionName = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{1,64}$")]
 CallId = Annotated[str, Field(min_length=1, max_length=128)]
+
+
+def chat_size_message(budget: str, limit: int) -> str:
+    return (
+        f"Conversation too large ({budget} limit {format_byte_limit(limit)}). "
+        "Reduce tool output or shorten the conversation history."
+    )
 
 
 class TextPart(StrictModel):
@@ -135,7 +144,9 @@ class ChatRequest(StrictModel):
         if pending:
             raise ServiceError("INVALID_TOOL_HISTORY", "Previous tool calls need results", 422)
 
-    def to_job(self, profile: str, native_model: str | None) -> JobRequest:
+    def to_job(
+        self, profile: str, native_model: str | None, *, max_input_bytes: int = DEFAULT_INPUT_BYTES
+    ) -> JobRequest:
         if self.stream_options is not None and not self.stream:
             raise ServiceError("INVALID_CHAT_REQUEST", "stream_options requires stream=true", 422)
         self.check_history()
@@ -163,13 +174,20 @@ class ChatRequest(StrictModel):
                 item["content"] = None
             messages.append(item)
         try:
-            return JobRequest(
-                input={"messages": messages, "tools": tools},
-                profile=profile,
-                model=native_model,
-                response_format=decision_format([tool["name"] for tool in tools]),
+            return JobRequest.model_validate(
+                {
+                    "input": {"messages": messages, "tools": tools},
+                    "profile": profile,
+                    "model": native_model,
+                    "response_format": decision_format([tool["name"] for tool in tools]),
+                },
+                context={"max_input_bytes": max_input_bytes},
             )
         except ValidationError as exc:
+            if any(error["type"] == "input_too_large" for error in exc.errors(include_input=False)):
+                raise ServiceError(
+                    "INVALID_CHAT_REQUEST", chat_size_message("chat input", max_input_bytes), 422
+                ) from exc
             raise ServiceError(
                 "INVALID_CHAT_REQUEST", "Chat input exceeds service limits or is invalid", 422
             ) from exc
