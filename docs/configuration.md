@@ -54,7 +54,7 @@ All ordinary settings require coordinated API/worker restart. Accepted jobs keep
 
 Release metadata is not runtime configuration:
 
-- `cli_version=3.7.1` and `agent_engine=v3` come from the packaged release manifest.
+- `cli_version=3.8.2` and `agent_engine=v3` come from the packaged release manifest.
 - `KHS_CLI_VERSION`, `KHS_AGENT_ENGINE`, JSON `cli_version`, and old inline JSON `agents` definitions are rejected.
 - Select a different CI-produced image to change the provider release. Do not mount another CLI over it.
 - Drain queued/running jobs before a release change and restart API/worker together; old snapshots intentionally cannot execute against a different CLI release. Offline caches are version-specific.

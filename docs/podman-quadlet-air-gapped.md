@@ -139,7 +139,7 @@ podman run --rm --pull=never --network=none --userns=keep-id:uid=10001,gid=10001
   localhost/khs-service:offline runtime-info
 ```
 
-Para esta revisión, espera `cli_version: 3.7.1`, `agent_engine: v3` y `verified: version_and_v3_help_no_inference`. Este paso ejecuta la CLI con la caché de destino, incluso si después eliges el motor simulado. Conserva la ruta de `$bundle` para repetir las pruebas.
+Para esta revisión, espera `cli_version: 3.8.2`, `agent_engine: v3` y `verified: version_and_v3_help_no_inference`. Este paso ejecuta la CLI con la caché de destino, incluso si después eliges el motor simulado. Conserva la ruta de `$bundle` para repetir las pruebas.
 
 **Si el paquete indica `external`, continúa en [Conectar la aplicación al servidor PostgreSQL existente](podman-quadlet-postgresql-externo.md#2-configurar-la-conexión-en-el-servidor-de-la-aplicación).** Los pasos 4 a 8 de esta página administran la variante con base local.
 

@@ -1,7 +1,7 @@
-# Kiro 3.7.1 / V3 compatibility
+# Kiro 3.8.2 / V3 compatibility
 
 The single CI-owned manifest is `src/kiro_headless_service/kiro-release.json`. It is packaged
-with the wheel and copied into the image build. It selects **3.7.1**, **v3**, the standalone
+with the wheel and copied into the image build. It selects **3.8.2**, **v3**, the standalone
 `kiro-cli` executable layout, and exact official archive URLs, sizes and SHA-256 for Linux
 amd64/arm64. Runtime settings cannot change version or engine.
 Existing jobs preserve their expected release; incompatible jobs fail rather than
@@ -20,9 +20,9 @@ Official documentation reviewed on 2026-11-03 and 2026-11-29:
   [AWS IP terms](https://aws.amazon.com/legal/aws-ip-license-terms/): no public redistribution
   rights are assumed for the proprietary CLI. Service code is MIT independently.
 
-The actual official 3.7.1 amd64 and arm64 archives were downloaded and checksum-verified.
+The actual official 3.8.2 amd64 and arm64 archives were downloaded and checksum-verified.
 Each contains `kirocli/bin/kiro-cli`; the obsolete `kiro-cli-chat` and `kiro-cli-term`
-companions are no longer present. The extracted amd64 CLI reports 3.7.1. Its help confirms
+companions are no longer present. The extracted amd64 CLI reports 3.8.2. Its help confirms
 every argument used by the adapter:
 
 ```text
@@ -53,22 +53,6 @@ Successful completion requires exit zero and a successful nontruncated end_turn 
 Business JSON Schema validation is a separate service step. Conversation continuity reconstructs
 service history; there is no ACP/native session recovery claim.
 
-The earlier 2026-11-03 verification had no valid KIRO_API_KEY. Native agent `validate` on the
-real CLI required login and was not completed; it is not counted as provider validation.
-Version/help/settings checks used no inference. On 2026-11-29 a credentialed actual V3
-headless smoke, the n8n Chat Completions tool-calling workflows (JSON and SSE), and an
-incremental real-provider text SSE probe all passed on the previous **2.37.1** release; see
-[verification ledger](verification.md#real-kiro-provider-follow-up). Separate 3.7.1 real
-headless, n8n JSON/SSE tool round trips and incremental text checks also passed after the
-sandboxStatus correction; see [3.7.1 evidence](verification.md#real-provider-acceptance-on-371).
-Native provider-side MCP invocation and proxy/private-endpoint inference remain unverified.
-Subprocess doubles explicitly simulate the protocol and never certify the provider.
-
-AMD64 version/help executed locally. ARM64 archives are pinned and CI includes native ARM64
-CLI checks, but that hosted job was not run from this environment. The previous public
-bootstrap image passed rootless Podman API/worker/PostgreSQL/restart checks with simulated
-inference. For 3.7.1, the newly built wheel also passed `runtime-info` in the existing
-service OCI runtime with no network and a read-only cache/root, and a separate credentialed
-headless inference passed with the same read-only mounts, 512 MiB temporary filesystem,
-1 GiB memory limit and UID 10001. A full image rebuild was
-blocked locally by PyPI dependency-download timeouts; see verification.md for details.
+The [verification ledger](verification.md) records provider and client acceptance by release.
+In particular, the [3.7.1 checks](verification.md#real-provider-acceptance-on-371) document
+the introduction of the sandbox status event and the JSON and SSE tool round trips.

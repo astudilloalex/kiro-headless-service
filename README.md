@@ -6,7 +6,7 @@ events/SSE, OpenAI-compatible text/function Chat Completions and durable webhook
 frontend or graphical documentation.
 This is not an official Kiro product and does not expose every Kiro capability automatically.
 
-**This release pins Kiro CLI 3.7.1 and engine V3 in the CI-built public image's manifest.
+**This release pins Kiro CLI 3.8.2 and engine V3 in the CI-built public image's manifest.
 The worker downloads the verified CLI on the deployer's machine and caches it; a prepared
 cache supports installation without access to registries/download sites.** Deployers select
 an image tag/digest and configure their own agents and credentials. The image itself does not
@@ -25,7 +25,7 @@ flowchart LR
     Application --> Domain[Framework-free domain]
     Application --> PG[(PostgreSQL)]
     Runner[Separate Runner] --> PG
-    Runner --> Kiro[Kiro 3.7.1 / V3 subprocess]
+    Runner --> Kiro[Kiro 3.8.2 / V3 subprocess]
     Files[External native agent configuration] --> Application
     Kiro --> MCP[Approved MCP servers]
     Dispatcher[Independent Dispatcher] --> PG

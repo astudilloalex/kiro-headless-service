@@ -90,8 +90,9 @@ connect directly to the database managed by the DBA. [PostgreSQL upgrade policy]
 The offline worker never attempts to fetch Kiro. Missing, wrong-release or corrupt caches
 produce KIRO_RUNTIME_CACHE_MISSING/INVALID before accepting work. Cache verification does not
 modify its read-only mount. It is distinct from disposable per-job HOME/workspaces.
-The 3.7.1 standalone executable uses a new version/architecture/hash cache entry; an existing
-2.37.1 cache is not a substitute. Prepare/import the matching release before upgrading workers.
+Prepare and import the 3.8.2 cache for each deployment architecture before upgrading workers.
+The cache key includes the CLI version, architecture and archive hash. Drain jobs pinned to
+the previous CLI before switching the API and worker together.
 
 ## Proxy and private connectivity
 

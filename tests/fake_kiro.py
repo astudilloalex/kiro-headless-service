@@ -121,7 +121,7 @@ def chat(prompt, agent):
 
 
 if "--version" in sys.argv:
-    print("kiro-cli 3.7.1")
+    print("kiro-cli 3.8.2")
     sys.exit(0)
 if "--help" in sys.argv:
     print(
