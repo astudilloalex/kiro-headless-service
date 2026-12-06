@@ -12,7 +12,8 @@ than a finish reason or `[DONE]` terminates such a response.
 | Unknown chat alias | MODEL_NOT_FOUND / 404 | Select `kiro` in the OpenAI Chat Model node |
 | Invalid prior tool call/result IDs or JSON | INVALID_TOOL_HISTORY / 422 | Send the ordered conversation, including exactly one tool result for each prior call ID |
 | Duplicate/invalid/unsupported function schema | INVALID_TOOL_SCHEMA / 422 | Use the supported bounded JSON Schema subset and distinct function names |
-| Oversized body | REQUEST_TOO_LARGE / 413 | Reduce below 256 KiB |
+| Oversized HTTP body | REQUEST_TOO_LARGE / 413 | Keep the complete request within `max_body_bytes` (default 256 KiB). In chat, shorten the history or reduce tool output. |
+| Oversized normalized chat input | INVALID_CHAT_REQUEST / 422 | Keep messages and tool definitions within `max_chat_input_bytes` (default 128 KiB). The error description gives the configured limit. |
 | Wrong API token | UNAUTHENTICATED / 401 | Supply the independent consumer bearer token |
 | Unauthorized selection | ACCESS_DENIED / 403 | Check administrator permissions |
 | Missing/other consumer's resource | NOT_FOUND / 404 | Check owner and retention |

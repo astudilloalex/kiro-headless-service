@@ -32,6 +32,8 @@ All ordinary settings require coordinated API/worker restart. Accepted jobs keep
 | `KHS_CALLBACK_PRIVATE_CIDRS` (`callback_private_cidrs`) | Explicit authorized nonpublic destination networks; also required for HTTP | no | `[]` | See notes | yes |
 | `KHS_MAX_RUNNING` (`max_running`) | Maximum running jobs shared across workers | no | `4` | minimum=1, maximum=128 | yes |
 | `KHS_MAX_QUEUED` (`max_queued`) | Maximum queued jobs shared across processes | no | `1000` | minimum=1, maximum=100000 | yes |
+| `KHS_MAX_BODY_BYTES` (`max_body_bytes`) | Maximum HTTP request body in bytes across all routes, including chunked uploads | no | `262144` (256 KiB) | 1–2097152 | yes |
+| `KHS_MAX_CHAT_INPUT_BYTES` (`max_chat_input_bytes`) | Maximum UTF-8 JSON bytes for messages and tools after chat normalization | no | `131072` (128 KiB) | 1–2097152 | yes |
 | `KHS_MAX_TIMEOUT_SECONDS` (`max_timeout_seconds`) | Server execution deadline ceiling | no | `300` | minimum=1, maximum=3600 | yes |
 | `KHS_MAX_OUTPUT_BYTES` (`max_output_bytes`) | Maximum final UTF-8 output size | no | `1048576` | minimum=128, maximum=8388608 | yes |
 | `KHS_MAX_EVENTS` (`max_events`) | Provider record limit and retained progress budget; lifecycle events are additional | no | `2000` | minimum=10, maximum=100000 | yes |
@@ -81,6 +83,7 @@ Native configuration rules:
 - Native MCP env/headers use ${ENV_NAME} templates; secrets resolve at execution and are not stored in snapshots. Literal credential headers and credential-like environment values are rejected. Service-configured MCP also supports env:/file: references.
 - Consumers list agent and MCP IDs they may use. A native agent requiring an unauthorized MCP fails; it cannot expand consumer permissions. Inline native MCP definitions must not conflict with another configured server of the same ID.
 - Secret files must be mounted separately and readable by the relevant process. Put the same kiro_key_ref in the common service JSON; only the worker needs the actual provider secret mount. Never store resolved credentials in prompts, resources, MCP arguments or URLs.
-- Request body 256 KiB; input 128 KiB JSON-encoded UTF-8; metadata 4096 JSON characters; schema 32768 JSON characters; at most 16 unique requested MCP IDs. JSON nesting 64; non-finite numbers, NUL and unpaired surrogates rejected.
+- Every request must fit `max_body_bytes`. Chat Completions also checks `max_chat_input_bytes` for normalized messages and tools, then `max_context_bytes` for the assembled prompt with instructions. Direct jobs and session turns accept up to 128 KiB of JSON-encoded UTF-8 input.
+- Metadata allows 4096 JSON characters, schemas allow 32768 JSON characters and requests can select up to 16 unique MCP IDs. Maximum JSON nesting is 64. The service rejects non-finite numbers, NUL and unpaired surrogates.
 - Requested deadline 1–3600s; output 128–8388608 bytes. Effective values clamp to applicable profile/server ceilings. Pagination 1–200 with exclusive nonnegative cursors. Job event SSE connections last at most 30 seconds. Chat Completions HTTP waits (including the queue) use the lesser of the configured profile timeout and server ceiling; see [n8n integration](n8n.md).
 - Results use object-form Draft 2020-12 schemas with local references only; regex keywords are unsupported and format assertion is not promised.

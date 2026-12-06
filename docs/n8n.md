@@ -100,9 +100,21 @@ Both endpoints use the service's existing Bearer authentication.
   with HTTP 422 rather than silently ignored. Responses API, developer/legacy function
   messages, images, audio, and built-in OpenAI tools are outside the supported scope.
 
-The existing limits apply: 256 KiB HTTP body, 128 KiB JSON-encoded input, configured
-`max_history_messages`, `max_context_bytes`, `max_output_bytes`, `max_events` and queue/running
-quotas. Each tool schema is limited to 32768 JSON characters, with bounded depth, local
+Each request must fit three separate byte budgets.
+
+| What the service measures | Service JSON setting | Default | Error when exceeded |
+|---|---|---|---|
+| Complete HTTP body as sent, including JSON escapes | `max_body_bytes` | 256 KiB | 413 `REQUEST_TOO_LARGE` |
+| UTF-8 JSON for normalized messages (including tool results) and offered tools | `max_chat_input_bytes` | 128 KiB | 422 `INVALID_CHAT_REQUEST` |
+| Assembled prompt including service instructions | `max_context_bytes` | 256 KiB | 422 `CONTEXT_LIMIT` |
+
+For example, to accept a 150 KiB tool result with a short history, set
+`"max_chat_input_bytes": 196608` (192 KiB) in the common service JSON and restart the API
+and worker. The body and final prompt must still fit their own budgets. Environment overrides
+and bounds are listed in the [configuration reference](configuration.md).
+
+The configured `max_history_messages`, `max_output_bytes`, `max_events` and queue/running
+quotas also apply. Each tool schema is limited to 32768 JSON characters, with bounded depth, local
 references only and no regex keywords. Validation uses the service's existing Draft 2020-12
 schema validation (including schemas emitted by the tested n8n client). Only JSON objects
 are allowed as tool arguments; no success is returned for an unoffered name or invalid args.
@@ -177,6 +189,10 @@ is `chatcmpl-` followed by the job UUID, which is subject to the existing owner 
 
 ## Diagnose failures
 
+- For a 413 or a size-related 422, open the failed OpenAI Chat Model node in the n8n execution
+  and read the error description. n8n 2.45.7 can show a generic title while the description
+  includes the service's message and the effective body or chat input limit. Reduce tool
+  output or shorten the history retained in memory before retrying.
 - 401: check the n8n consumer token (not the Kiro key). An empty model selector or 403
   indicates the chat profile is not authorized; 404 indicates an unknown model alias.
 - 422: inspect the rejected field, tool/history schema or disabled SSE. Enable SSE in the

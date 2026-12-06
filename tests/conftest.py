@@ -9,7 +9,7 @@ from kiro_headless_service.infrastructure.store import Store
 
 
 @pytest.fixture
-def settings(monkeypatch, tmp_path):
+def settings(monkeypatch, tmp_path, request):
     monkeypatch.setenv("TEST_API_TOKEN", "a-test-token-at-least-24-characters")
     monkeypatch.setenv("SECOND_API_TOKEN", "b-test-token-at-least-24-characters")
     config_root = tmp_path / "native-config"
@@ -38,6 +38,7 @@ def settings(monkeypatch, tmp_path):
         callback_urls=["https://hooks.example.com/job"],
         lease_seconds=6,
         sse_enabled=True,
+        **getattr(request, "param", {}),
     )
 
 

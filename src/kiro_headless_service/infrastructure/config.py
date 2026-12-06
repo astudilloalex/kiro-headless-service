@@ -10,7 +10,11 @@ from urllib.parse import urlsplit
 
 from pydantic import Field, PrivateAttr, model_validator
 
-from kiro_headless_service.application.contracts import ResponseFormat, StrictModel
+from kiro_headless_service.application.contracts import (
+    DEFAULT_INPUT_BYTES,
+    ResponseFormat,
+    StrictModel,
+)
 from kiro_headless_service.domain.model import Consumer, ServiceError
 from kiro_headless_service.infrastructure.agents import AgentCatalog, parse_agent
 from kiro_headless_service.infrastructure.bootstrap import DEFAULT_CACHE
@@ -148,6 +152,8 @@ class Settings(StrictModel):
     callback_private_cidrs: list[str] = Field(default_factory=list)
     max_running: int = Field(default=4, ge=1, le=128)
     max_queued: int = Field(default=1000, ge=1, le=100000)
+    max_body_bytes: int = Field(default=256 * 1024, ge=1, le=2 * 1024 * 1024)
+    max_chat_input_bytes: int = Field(default=DEFAULT_INPUT_BYTES, ge=1, le=2 * 1024 * 1024)
     max_timeout_seconds: int = Field(default=300, ge=1, le=3600)
     max_output_bytes: int = Field(default=1048576, ge=128, le=8388608)
     max_events: int = Field(default=2000, ge=10, le=100000)
