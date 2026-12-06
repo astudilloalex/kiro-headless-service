@@ -37,8 +37,8 @@ MCP servers or executable hooks. Profile built-in tool ceilings and deny rules r
 
 The amd64 version/help checks also ran on Debian Bookworm (glibc 2.36), the current OCI base,
 without network and with a read-only root. A missing-credential headless invocation on the
-same base ended with a JSON `runError` (`stage: auth`); no inference was attempted. Native
-arm64 execution requires the separate CI/platform check.
+same base returned a JSON `runError` with `stage: auth`. The native arm64 runner also built
+the service image and executed its version and V3 help checks.
 
 The actual `settings` command confirmed `.kiro/settings/cli.json` beneath isolated KIRO_HOME.
 The adapter disables automatic knowledge/code intelligence and default resource inheritance
@@ -53,6 +53,8 @@ Successful completion requires exit zero and a successful nontruncated end_turn 
 Business JSON Schema validation is a separate service step. Conversation continuity reconstructs
 service history; there is no ACP/native session recovery claim.
 
-The [verification ledger](verification.md) records provider and client acceptance by release.
-In particular, the [3.7.1 checks](verification.md#real-provider-acceptance-on-371) document
+The [3.8.2 acceptance results](verification.md#kiro-cli-382-acceptance-2026-12-06) cover n8n
+tool round trips with real inference in JSON and SSE, a provider-initiated native stdio MCP
+call, and native arm64 startup.
+The earlier [3.7.1 checks](verification.md#real-provider-acceptance-on-371) document
 the introduction of the sandbox status event and the JSON and SSE tool round trips.
