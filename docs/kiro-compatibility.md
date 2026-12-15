@@ -1,7 +1,7 @@
-# Kiro 3.8.2 / V3 compatibility
+# Kiro 3.10.3 / V3 compatibility
 
 The single CI-owned manifest is `src/kiro_headless_service/kiro-release.json`. It is packaged
-with the wheel and copied into the image build. It selects **3.8.2**, **v3**, the standalone
+with the wheel and copied into the image build. It selects **3.10.3**, **v3**, the standalone
 `kiro-cli` executable layout, and exact official archive URLs, sizes and SHA-256 for Linux
 amd64/arm64. Runtime settings cannot change version or engine.
 Existing jobs preserve their expected release; incompatible jobs fail rather than
@@ -19,6 +19,10 @@ Official documentation reviewed on 2026-11-03 and 2026-11-29:
 - [License](https://kiro.dev/license/) and
   [AWS IP terms](https://aws.amazon.com/legal/aws-ip-license-terms/): no public redistribution
   rights are assumed for the proprietary CLI. Service code is MIT independently.
+
+The [3.10.3 release](https://kiro.dev/changelog/cli/3-10-3/) keeps the V3 headless interface.
+The integration results below describe the previous provider run. Validate inference separately
+with an approved development key before promoting the new release.
 
 The actual official 3.8.2 amd64 and arm64 archives were downloaded and checksum-verified.
 Each contains `kirocli/bin/kiro-cli`; the obsolete `kiro-cli-chat` and `kiro-cli-term`
