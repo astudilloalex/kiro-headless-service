@@ -141,6 +141,9 @@ class Settings(StrictModel):
     max_agent_bundle_bytes: int = Field(default=2097152, ge=1024, le=8388608)
     kiro_key_ref: str = "env:KIRO_API_KEY"
     temp_dir: str = "/tmp/kiro-service"
+    file_input_dir: str | None = None
+    file_input_profile: str = "document-analysis"
+    max_file_bytes: int = Field(default=4 * 1024 * 1024, ge=1, le=10 * 1024 * 1024)
     require_os_sandbox: bool = False
     models: list[str] = Field(default_factory=list)
     chat_profile: str = "default"
@@ -214,6 +217,18 @@ class Settings(StrictModel):
             raise ValueError("configure at least one consumer and an independent API token")
         if "default" not in self.profiles:
             raise ValueError("default profile is required")
+        if self.file_input_dir is not None:
+            directory = Path(self.file_input_dir)
+            profile = self.profiles.get(self.file_input_profile)
+            if not directory.is_absolute() or not directory.is_dir() or directory.is_symlink():
+                raise ValueError("file_input_dir must be an existing absolute private directory")
+            if (
+                self.file_input_profile in {"default", self.chat_profile}
+                or profile is None
+                or profile.tools != ["read_file"]
+                or any(rule["effect"] == "allow" for rule in profile.permissions.get("rules", []))
+            ):
+                raise ValueError("file jobs require a dedicated read_file profile without grants")
         if self.chat_profile not in self.profiles:
             raise ValueError("chat_profile must reference an enabled profile")
         if self.chat_model is not None and self.chat_model not in self.models:
@@ -341,6 +356,11 @@ class Policy:
         if request["callback"] and request["callback"] not in s.callback_urls:
             raise ServiceError("ACCESS_DENIED", "Callback URL is not allowlisted", 403)
         profile = s.profiles[request["profile"]]
+        file_profile = s.file_input_dir is not None and request["profile"] == s.file_input_profile
+        if file_profile != ("file_input" in request):
+            raise ServiceError("ACCESS_DENIED", "File profile is reserved for file jobs", 403)
+        if file_profile and (request["agent"] or request["mcp_servers"]):
+            raise ServiceError("ACCESS_DENIED", "File jobs cannot select agents or MCP", 403)
         bundle = s.agent_snapshot(request["agent"])
         agent = bundle["config"]
         builtin_tools = {t for t in agent.get("tools", []) if not t.startswith("@")}

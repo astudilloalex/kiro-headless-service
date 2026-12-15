@@ -15,6 +15,7 @@ from kiro_headless_service.domain.model import Artifact, RuntimeFailure, Runtime
 from kiro_headless_service.infrastructure.agents import materialize
 from kiro_headless_service.infrastructure.chat_stream import ChatTextStream
 from kiro_headless_service.infrastructure.config import secret
+from kiro_headless_service.infrastructure.file_inputs import materialize_input
 from kiro_headless_service.infrastructure.process import supervise
 from kiro_headless_service.infrastructure.release import AGENT_ENGINE, CLI_VERSION
 
@@ -237,6 +238,8 @@ class KiroRuntime:
             root = Path(work)
             home, workspace = root / "home", root / "workspace"
             workspace.mkdir(mode=0o700)
+            if "file_input" in snapshot["request"]:
+                await asyncio.to_thread(materialize_input, snapshot, workspace)
             agent = materialize(snapshot["native_agent"], workspace)
             agents = workspace / ".kiro" / "agents"
             agents.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -346,6 +349,14 @@ class KiroRuntime:
                         "match": [name + "/" + tool for tool in cfg["tools"]],
                         "effect": "allow",
                     }
+                )
+            if source := snapshot["request"].get("file_input"):
+                allowed = [source["path"]]
+                rules.extend(
+                    [
+                        {"capability": "fs_read", "effect": "deny", "exclude": allowed},
+                        {"capability": "fs_read", "effect": "allow", "match": allowed},
+                    ]
                 )
             agent["permissions"] = {"rules": rules}
             agent_path = agents / (agent["name"] + ".json")
