@@ -37,15 +37,6 @@ jobs:
       - uses: astral-sh/setup-uv@v6
         with: {version: '0.12.5', enable-cache: true}
       - run: uv sync --frozen
-      - name: Inspect development formatting and API differences
-        if: github.head_ref == 'codex/n8n-file-jobs'
-        run: |
-          uv run ruff format --diff . || echo "See format diagnostics above"
-          uv run ruff check . || echo "See lint diagnostics above"
-          uv run mypy src || echo "See typing diagnostics above"
-          UPDATE_OPENAPI=1 uv run python scripts/check_openapi.py
-          git diff -- openapi.json
-          git restore -- openapi.json
       - run: uv run ruff format --check .
       - run: uv run ruff check .
       - run: uv run mypy src

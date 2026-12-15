@@ -2,7 +2,7 @@
 
 import asyncio
 import io
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from typing import Any
 
 from fastapi import Request
@@ -79,7 +79,7 @@ async def submit_upload(
     if media != "multipart/form-data":
         raise ServiceError("UNSUPPORTED_MEDIA", "Expected multipart/form-data", 415)
 
-    async def bounded() -> AsyncIterator[bytes]:
+    async def bounded() -> AsyncGenerator[bytes]:
         remaining = settings.max_file_bytes + settings.max_body_bytes
         async for chunk in request.stream():
             remaining -= len(chunk)

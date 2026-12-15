@@ -227,6 +227,15 @@ if "scenario:auth" in prompt:
     sys.exit(1)
 
 text = "Runtime reply"
+if "scenario:file" in prompt:
+    path = Path("inputs/source.png")
+    assert str(path) in prompt and path.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+    assert agent["tools"] == ["read_file"] and not agent["mcpServers"]
+    assert agent["permissions"]["rules"] == [
+        {"capability": "fs_read", "effect": "deny", "exclude": [str(path)]},
+        {"capability": "fs_read", "effect": "allow", "match": [str(path)]},
+    ]
+    text = "File received"
 if "scenario:proxy-secret" in prompt:
     text = urlsplit(os.environ["HTTPS_PROXY"]).password
 if "scenario:agent" in prompt:

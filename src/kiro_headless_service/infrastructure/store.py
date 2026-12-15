@@ -741,7 +741,9 @@ class Store:
                 # submit stages under the same scheduler lock. Never remove a queued input.
                 live = set(
                     db.scalars(
-                        select(Job.id).where(Job.operation == "file_job", Job.state.not_in(TERMINAL))
+                        select(Job.id).where(
+                            Job.operation == "file_job", Job.state.not_in(TERMINAL)
+                        )
                     )
                 )
                 for path in Path(self.settings.file_input_dir).glob("*.upload"):
