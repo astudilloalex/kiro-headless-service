@@ -1,9 +1,16 @@
+import asyncio
 import json
+import os
+import socket
+import subprocess
+import threading
+import time
 from io import BytesIO
 from pathlib import Path
 from uuid import uuid4
 
 import pytest
+import uvicorn
 from fastapi.testclient import TestClient
 from PIL import Image
 from sqlalchemy import func, update
@@ -153,3 +160,66 @@ async def test_cancel_and_checksum_mismatch(enabled, store, fake_cli):
         assert await Runner(store, KiroRuntime(str(fake_cli), enabled.temp_dir), 6).once()
         assert store.job("alice", job)["state"] == "FAILED"
         assert not list(directory.iterdir())
+
+
+@pytest.mark.integration
+@pytest.mark.skipif(os.getenv("RUN_N8N_UPLOAD") != "1", reason="opt-in Linux Docker test")
+def test_n8n_container(enabled, store, fake_cli):
+    """Exercise the shipped workflow against a loopback server and synthetic credentials."""
+    store.settings = enabled
+    example = json.loads(Path("examples/n8n/file-job.json").read_text())
+    example["id"] = "KhsUploadDevTest"
+    params = example["nodes"][-1]["parameters"]
+    params.pop("genericAuthType")
+    params.update(
+        authentication="none",
+        sendHeaders=True,
+        headerParameters={
+            "parameters": [{"name": "Authorization", "value": HEADERS["Authorization"]}]
+        },
+    )
+    params["bodyParameters"]["parameters"][0]["value"] = json.dumps(
+        {"profile": enabled.file_input_profile, "input": "scenario:file"}
+    )
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        params["url"] = f"http://127.0.0.1:{sock.getsockname()[1]}{URL}"
+        config = uvicorn.Config(create_app(enabled, store), log_level="error")
+        server = uvicorn.Server(config)
+        thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+        thread.start()
+        try:
+            for _ in range(100):
+                if server.started:
+                    break
+                time.sleep(0.05)
+            assert server.started
+            subprocess.run(
+                [
+                    "docker",
+                    "run",
+                    "--rm",
+                    "-i",
+                    "--network=host",
+                    "-e",
+                    "N8N_DIAGNOSTICS_ENABLED=false",
+                    "-e",
+                    "N8N_VERSION_NOTIFICATIONS_ENABLED=false",
+                    "--entrypoint=/bin/sh",
+                    "n8nio/n8n:2.45.7",
+                    "-ec",
+                    "cat >/tmp/sample.json && n8n import:workflow --input=/tmp/sample.json && "
+                    "n8n execute --id=KhsUploadDevTest",
+                ],
+                input=json.dumps(example).encode(),
+                check=True,
+                timeout=240,
+            )
+        finally:
+            server.should_exit = True
+            thread.join(timeout=10)
+    (staged,) = Path(enabled.file_input_dir).glob("*.upload")
+    runtime = KiroRuntime(str(fake_cli), enabled.temp_dir)
+    assert asyncio.run(Runner(store, runtime, 6).once())
+    assert store.result("alice", staged.stem)["text"] == "File received"
+    assert not staged.exists()
