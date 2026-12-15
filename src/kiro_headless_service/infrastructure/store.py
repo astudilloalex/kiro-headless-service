@@ -18,7 +18,7 @@ from kiro_headless_service.domain.model import (
     transition,
 )
 from kiro_headless_service.infrastructure.config import Settings
-from kiro_headless_service.infrastructure.file_inputs import discard, stage
+from kiro_headless_service.infrastructure.file_inputs import discard, prepare_upload
 from kiro_headless_service.infrastructure.tables import (
     ArtifactRow,
     ChatFragment,
@@ -120,7 +120,10 @@ class Store:
         if file_data is not None:
             operation = "file_job"
         hashed = digest(request)
-        with self.db.begin() as db:
+        with (
+            prepare_upload(self.settings.file_input_dir, file_data) as pending,
+            self.db.begin() as db,
+        ):
             now = self._lock(db)
             if key:
                 old = db.scalar(
@@ -208,12 +211,12 @@ class Store:
                 event_count=1,
                 cancel_requested=False,
             )
-            if file_data is not None:
-                directory = self.settings.file_input_dir
-                if directory is None:
-                    raise ServiceError("FILE_INPUT_DISABLED", "File input is disabled", 403)
-                path = Path(directory) / (job.id + ".upload")
-                stage(path, file_data)
+            if pending is not None:
+                path = pending.with_name(job.id + ".upload")
+                try:
+                    pending.rename(path)
+                except OSError as exc:
+                    raise ServiceError("FILE_STORAGE_UNAVAILABLE", "Cannot stage", 503) from exc
                 event.listen(db, "after_rollback", lambda _: discard(path), once=True)
                 snapshot["staged_input"] = str(path)
             db.add(job)
@@ -738,7 +741,7 @@ class Store:
         with self.db.begin() as db:
             now = self._lock(db)
             if self.settings.file_input_dir:
-                # submit stages under the same scheduler lock. Never remove a queued input.
+                # Only the final rename occurs under this lock. Preserve all active uploads.
                 live = set(
                     db.scalars(
                         select(Job.id).where(
@@ -746,13 +749,22 @@ class Store:
                         )
                     )
                 )
-                for path in Path(self.settings.file_input_dir).glob("*.upload"):
+                directory = Path(self.settings.file_input_dir)
+                for path in directory.glob("*.upload"):
                     try:
                         identifier = str(UUID(path.stem))
                     except ValueError:
                         continue
                     if path.stem == identifier and identifier not in live:
                         discard(path)
+                for path in directory.glob("*.pending"):
+                    try:
+                        identifier = str(UUID(path.stem))
+                        age = now.timestamp() - path.stat().st_mtime
+                        if path.stem == identifier and age > 3600:
+                            discard(path)
+                    except (ValueError, FileNotFoundError):
+                        continue
             jobs = db.execute(
                 delete(Job).where(
                     Job.state.in_(TERMINAL),

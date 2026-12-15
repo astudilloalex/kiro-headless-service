@@ -4,6 +4,71 @@ This adapter implements the text and function-calling subset of OpenAI **Chat Co
 It does not use the OpenAI inference service. n8n sends the conversation and function definitions
 to the adapter; the service runs Kiro, and n8n executes any requested function.
 
+## Send one file as a job
+
+Use the [inactive PNG example](../examples/n8n/file-job.json) with an HTTP Request node.
+Chat Completions remains text-only. The example submits a synthetic PNG and stops after
+acceptance. Replace the three example input nodes with your upstream binary item for actual use.
+
+1. On an isolated development deployment mount the same **dedicated** private directory at
+   the same absolute path on API, workers and cleanup. Use a persistent volume owned by the
+   service UID (10001 in Compose), mode 0700, with an appropriate capacity limit. Do not share
+   it between deployments. Keep it separate from the CLI cache, agent files and temporary
+   workspaces. Drain pending jobs before changing the path or the provider version.
+2. Merge the following keys into your existing service configuration, preserving other profiles.
+   Add `document-analysis` to the authorized n8n consumer's `profiles`. Restart the API and
+   workers together. Omitting `file_input_dir` keeps uploads disabled.
+3. Replace the placeholder URL with the service URL ending in `/v1/file-jobs`. Select
+   **Header Auth** with `Authorization` set to `Bearer <consumer token>`. Keep redirects off.
+   Use **Form-Data**, a text field named `request` containing the JSON below, and an
+   **n8n Binary File** field named `file` from `data`. Let n8n set the multipart boundary.
+4. For safe retries set `Idempotency-Key` to a stable value per source file and version.
+   The job identity covers the content digest and normalized format. Changed input under
+   the same key returns 409. A 202 response includes the job ID and a Location header.
+   Poll `GET /v1/jobs/{jobId}` or use an approved callback. On `SUCCEEDED`, read
+   `GET /v1/jobs/{jobId}/result` with the same consumer credential.
+
+Example configuration fragment
+
+```json
+{
+  "file_input_dir": "/var/lib/khs-inputs",
+  "profiles": {
+    "default": {},
+    "document-analysis": {"tools": ["read_file"]}
+  }
+}
+```
+
+Example request field
+
+```json
+{"profile":"document-analysis","input":"Describe the visible image in Markdown."}
+```
+
+- Use a vision-capable model for images. The worker stages the file in a fresh workspace,
+  authorizes only its generated path and rejects agent or MCP selections. A profile is a
+  permission boundary within Kiro. Use OS isolation and an approved provider for sensitive data.
+- Accepts single-frame PNG/JPEG (up to 12 million pixels, also recognized as
+  `application/octet-stream`), UTF-8 `text/plain`, `text/markdown`, `text/csv` or
+  `application/json`. File names supplied by clients are ignored. Use **Extract From File**
+  for text PDFs and spreadsheets, then send text through ordinary JSON jobs or as UTF-8 files.
+  Convert scanned pages into individual PNG/JPEG items. Convert Office documents upstream.
+  Only submit trusted or scanned files. Enforce proxy limits and restrict n8n execution retention.
+- The file limit defaults to 4 MiB. The whole multipart stream is capped at the file limit
+  plus the usual body limit. Split long documents to fit the selected model's context.
+  Oversize inputs return 413, unsupported types 415, invalid content 422 and disabled or
+  unauthorized profiles 403. File inputs are private and never listed as output artifacts.
+  The staged copy survives safe queue retries. Terminal transitions remove it after commit.
+  Run normal cleanup to sweep orphaned uploads and partial files older than one hour.
+  A same-key replay needs temporary disk space while the new upload is compared.
+- To roll back, stop submissions, drain jobs, run cleanup, then remove the file configuration
+  and restart the service components together. No schema change is required.
+- On an isolated Linux runner with Docker and a dedicated test PostgreSQL database, run
+  `RUN_N8N_UPLOAD=1 uv run pytest -q tests/test_file_jobs.py::test_n8n_container`.
+  The test imports the example into a disposable n8n container, exercises HTTP and checks
+  delivery with a CLI test double. It does not call a model.
+
 ## Configure the service and n8n
 
 1. Apply `kiro-service migrate` (or `uv run alembic upgrade head` for source execution) and

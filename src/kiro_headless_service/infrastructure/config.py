@@ -222,6 +222,8 @@ class Settings(StrictModel):
             profile = self.profiles.get(self.file_input_profile)
             if not directory.is_absolute() or not directory.is_dir() or directory.is_symlink():
                 raise ValueError("file_input_dir must be an existing absolute private directory")
+            if directory.stat().st_mode & 0o077 or not os.access(directory, os.W_OK | os.X_OK):
+                raise ValueError("file_input_dir requires private mode 0700 and write access")
             if (
                 self.file_input_profile in {"default", self.chat_profile}
                 or profile is None

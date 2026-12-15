@@ -3,9 +3,11 @@
 import hashlib
 import os
 import stat
-from contextlib import suppress
+from collections.abc import Iterator
+from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 from kiro_headless_service.domain.model import RuntimeFailure, ServiceError
 
@@ -16,7 +18,15 @@ def discard(path: Path) -> None:
         path.unlink(missing_ok=True)
 
 
-def stage(path: Path, content: bytes) -> None:
+@contextmanager
+def prepare_upload(directory: str | None, content: bytes | None) -> Iterator[Path | None]:
+    if content is None:
+        yield None
+        return
+    if directory is None:
+        raise ServiceError("FILE_INPUT_DISABLED", "File input is disabled", 403)
+    # Flush the potentially slow write before taking the global scheduling lock.
+    path = Path(directory) / f"{uuid4()}.pending"
     try:
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         try:
@@ -29,6 +39,10 @@ def stage(path: Path, content: bytes) -> None:
             raise
     except OSError as exc:
         raise ServiceError("FILE_STORAGE_UNAVAILABLE", "Cannot stage file input", 503) from exc
+    try:
+        yield path
+    finally:
+        discard(path)
 
 
 def materialize_input(snapshot: dict[str, Any], workspace: Path) -> None:

@@ -252,6 +252,13 @@ reasoning and runtime files are not retained. Failed/cancelled turns remain visi
 excluded from context. No assistant response is fabricated and no history is silently truncated.
 Limits include replayed messages, system instructions and captured resource bytes.
 
+## Send a file from n8n
+
+`POST /v1/file-jobs` accepts one PNG, JPEG or supported UTF-8 file and a JSON job
+description as multipart form data. It is disabled by default. See the
+[n8n setup and sample workflow](docs/n8n.md#send-one-file-as-a-job) for the dedicated
+profile, shared storage and limits. The existing JSON jobs and chat APIs are unchanged.
+
 ## Use Kiro as an n8n AI Agent Chat Model
 
 The standard **OpenAI Chat Model** node can use this service without an OpenAI account or a

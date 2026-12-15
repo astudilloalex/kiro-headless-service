@@ -91,6 +91,13 @@ def test_profile_rejects_excess_permissions(enabled):
         Settings.model_validate(enabled.model_dump(mode="json", by_alias=True))
 
 
+def test_private_directory_required(enabled):
+    directory = Path(enabled.file_input_dir)
+    directory.chmod(0o755)
+    with pytest.raises(ValueError, match="private mode"):
+        Settings.model_validate(enabled.model_dump(mode="json", by_alias=True))
+
+
 def test_supported_content():
     assert validate_content("image/jpeg", picture("JPEG")) == "jpg"
     assert validate_content("application/octet-stream", picture()) == "png"
@@ -132,8 +139,12 @@ async def test_n8n_job_survives_restart_and_retries(enabled, store, fake_cli):
             db.execute(update(Job).values(available_at=func.now()))
         orphan = directory / f"{uuid4()}.upload"
         orphan.write_bytes(b"orphan")
+        interrupted = directory / f"{uuid4()}.pending"
+        interrupted.write_bytes(b"part")
+        os.utime(interrupted, (10, 10))
         store.cleanup()
         assert not orphan.exists() and staged.exists()
+        assert not interrupted.exists()
         restarted = Store(enabled)
         try:
             runtime = KiroRuntime(str(fake_cli), enabled.temp_dir)
@@ -145,6 +156,22 @@ async def test_n8n_job_survives_restart_and_retries(enabled, store, fake_cli):
         assert upload(client, raw, "image/png", headers).json()["id"] == job
         assert not list(directory.iterdir())
         assert not list(Path(enabled.temp_dir).glob("run-*"))
+
+
+@pytest.mark.integration
+def test_concurrent_uploads_share_one_job(enabled, store):
+    from concurrent.futures import ThreadPoolExecutor
+
+    store.settings = enabled
+    headers = {**HEADERS, "Idempotency-Key": "parallel-file"}
+    with TestClient(create_app(enabled, store)) as client, ThreadPoolExecutor(4) as pool:
+        responses = list(pool.map(lambda _: upload(client, headers=headers), range(8)))
+        assert {r.status_code for r in responses} == {202}
+        (job,) = {r.json()["id"] for r in responses}
+        directory = Path(enabled.file_input_dir)
+        assert list(directory.iterdir()) == [directory / f"{job}.upload"]
+        store.cancel("alice", job)
+        assert not list(directory.iterdir())
 
 
 @pytest.mark.integration
