@@ -1,5 +1,23 @@
 # Verification ledger
 
+## Kiro CLI 3.10.3 and n8n uploads (2026-12-15)
+
+The [Linux package checks](https://github.com/astudilloalex/kiro-headless-service/actions/runs/49638717704)
+used pinned stable headless archives on native AMD64 and ARM64. The standard container
+and rootless Podman checks passed. The isolated PostgreSQL suite also passed before
+file jobs were added.
+
+The [n8n workflow test](https://github.com/astudilloalex/kiro-headless-service/actions/runs/49639628856)
+imported the sample into n8n 2.45.7. It submitted a synthetic PNG as multipart data over
+loopback HTTP. The CLI test double checked the bytes and file permission rules in the
+temporary workspace. The test verified the result and cleanup. No provider key was used.
+
+**Pending Validation** — Run a visual inference check with an approved development
+credential and a vision-capable model. Send a synthetic image with a random label
+through the sample workflow. Keep the label out of the prompt and filename.
+Check that the result includes the visible label and that the staged file is gone.
+The 3.8.2 live provider evidence below applies only to that earlier release.
+
 ## Kiro CLI 3.8.2 acceptance (2026-12-06)
 
 The API and worker ran as separate processes against disposable PostgreSQL 19. The worker
