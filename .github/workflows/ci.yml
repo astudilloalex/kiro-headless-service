@@ -36,6 +36,23 @@ jobs:
         with: {python-version: '3.13.13'}
       - uses: astral-sh/setup-uv@v6
         with: {version: '0.12.5', enable-cache: true}
+      - name: Check stable Linux packages and resolve upload dependencies in dev
+        if: github.head_ref == 'codex/n8n-file-jobs'
+        run: |
+          python - <<'PY'
+          import json
+          from urllib.request import urlopen
+          with urlopen("https://prod.download.cli.kiro.dev/stable/index.json", timeout=60) as r:
+              versions = json.load(r)["versions"]
+          for v in versions:
+              if v["version"] == "3.10.3":
+                  for p in v["packages"]:
+                      if p.get("variant") == "headless" and p.get("fileType") == "tarGz" and p.get("targetTriple", "").endswith("linux-gnu"):
+                          print("STABLE", json.dumps(p))
+          PY
+          uv add --no-sync 'python-multipart>=0.0.27,<1' 'pillow>=12.2,<14'
+          git diff -- uv.lock pyproject.toml
+          git restore -- uv.lock pyproject.toml
       - run: uv sync --frozen
       - run: uv run ruff format --check .
       - run: uv run ruff check .
