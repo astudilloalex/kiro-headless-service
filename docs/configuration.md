@@ -24,6 +24,10 @@ All ordinary settings require coordinated API/worker restart. Accepted jobs keep
 | `KHS_FILE_INPUT_DIR` (`file_input_dir`) | Dedicated shared read/write staging directory. Setting it enables [file jobs](n8n.md#send-one-file-as-a-job) | no | `null` (disabled) | existing absolute directory | yes |
 | `KHS_FILE_INPUT_PROFILE` (`file_input_profile`) | Dedicated file-only profile with read_file and no allow rules | when enabled | `document-analysis` | distinct from default and chat profile | yes |
 | `KHS_MAX_FILE_BYTES` (`max_file_bytes`) | Maximum single upload size in bytes | no | `4194304` | 1–10485760 | yes |
+| `KHS_FILE_BATCH_ENABLED` (`file_batch_enabled`) | Enable repeated file parts on the private file job route | no | false | requires file_input_dir | yes |
+| `KHS_MAX_FILE_BATCH_COUNT` (`max_file_batch_count`) | Maximum files per batch | no | 3 | 1–8 | yes |
+| `KHS_MAX_FILE_BATCH_BYTES` (`max_file_batch_bytes`) | Maximum original binary bytes per batch | no | 12582912 | 1–33554432 | yes |
+| `KHS_FILE_BATCH_VISION_MODEL` (`file_batch_vision_model`) | Exact Kiro model ID for optical batch input; null rejects PDFs/images in batches | no | null | must appear in models and batch enabled | yes |
 | `KHS_REQUIRE_OS_SANDBOX` (`require_os_sandbox`) | Mandatory OS sandbox request; true fails explicitly in this adapter | no | `false` | See notes | yes |
 | `KHS_MODELS` (`models`) | Allowed explicit native-agent/request model IDs; empty permits provider default only | no | `[]` | See notes | yes |
 | `KHS_CHAT_PROFILE` (`chat_profile`) | Profile behind the Chat Completions `kiro` alias; each caller must be authorized for it | no | `"default"` | ID of a configured profile | yes |

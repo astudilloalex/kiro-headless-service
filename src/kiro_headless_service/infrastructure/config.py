@@ -143,6 +143,10 @@ class Settings(StrictModel):
     temp_dir: str = "/tmp/kiro-service"
     file_input_dir: str | None = None
     file_input_profile: str = "document-analysis"
+    file_batch_enabled: bool = False
+    max_file_batch_count: int = Field(default=3, ge=1, le=8)
+    max_file_batch_bytes: int = Field(default=12582912, ge=1, le=33554432)
+    file_batch_vision_model: str | None = Field(default=None, min_length=1, max_length=128)
     max_file_bytes: int = Field(default=4 * 1024 * 1024, ge=1, le=10 * 1024 * 1024)
     require_os_sandbox: bool = False
     models: list[str] = Field(default_factory=list)
@@ -231,6 +235,12 @@ class Settings(StrictModel):
                 or any(rule["effect"] == "allow" for rule in profile.permissions.get("rules", []))
             ):
                 raise ValueError("file jobs require a dedicated read_file profile without grants")
+        if self.file_batch_enabled and self.file_input_dir is None:
+            raise ValueError("file batches require file_input_dir")
+        if self.file_batch_vision_model is not None and (
+            not self.file_batch_enabled or self.file_batch_vision_model not in self.models
+        ):
+            raise ValueError("file_batch_vision_model must be explicitly enabled and allowlisted")
         if self.chat_profile not in self.profiles:
             raise ValueError("chat_profile must reference an enabled profile")
         if self.chat_model is not None and self.chat_model not in self.models:
@@ -359,7 +369,7 @@ class Policy:
             raise ServiceError("ACCESS_DENIED", "Callback URL is not allowlisted", 403)
         profile = s.profiles[request["profile"]]
         file_profile = s.file_input_dir is not None and request["profile"] == s.file_input_profile
-        if file_profile != ("file_input" in request):
+        if file_profile != ("file_input" in request or "file_batch" in request):
             raise ServiceError("ACCESS_DENIED", "File profile is reserved for file jobs", 403)
         if file_profile and (request["agent"] or request["mcp_servers"]):
             raise ServiceError("ACCESS_DENIED", "File jobs cannot select agents or MCP", 403)

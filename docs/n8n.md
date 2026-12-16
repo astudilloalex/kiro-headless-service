@@ -69,6 +69,79 @@ Example request field
   The test imports the example into a disposable n8n container, exercises HTTP and checks
   delivery with a CLI test double. It does not call a model.
 
+## Analyze a batch from the n8n Chat Trigger
+
+[Inactive Chat Trigger workflow](../examples/n8n/chat-file-batch.json) for n8n 2.45.7:
+attach one to three files to a single question. The example validates distinct binary keys from
+`json.files[].binaryKey`, forwards them as repeated `files[]` Form-Data parts using HTTP Request
+4.2, checks the job's receipt, and polls for **one** answer. It never sends one model request per
+attachment. The old single-file example and text/SSE chat workflows are unchanged.
+
+1. Set up the shared private staging directory and read-only `document-analysis` profile as above.
+   Add `"file_batch_enabled": true` to the same configuration on API, workers and cleanup.
+   Batches do not require a migration. Text files and XLSX work without a vision model.
+2. **Development-only for visual input pending provider acceptance:** set `file_batch_vision_model`
+   to the exact pre-approved native Kiro model ID, and also include it in `models`. With no
+   configuration, the endpoint rejects any batch with PNG, JPEG or PDF before queueing it.
+   Prefer synthetic, non-sensitive examples until local model selection and recognition are verified.
+3. Import the workflow into a test n8n instance and open its private test chat. Leave it unpublished
+   unless you configure authenticated, authorized access. Replace every `https://example.invalid`
+   origin with the service origin and bind the same dedicated **Header Auth** bearer consumer to
+   the submit, receipt, status and result nodes. Do not expose this consumer's job API token to chat
+   users. Using one consumer behind the workflow is an example for isolated testing, not a
+   multi-tenant auth boundary. Publish only after reviewing retention and access in your environment.
+4. Attach the documents and send the instruction together. The Last Node mode waits up to roughly
+   42 seconds of polling, plus HTTP time; proxy and chat deadlines still apply. If inference takes
+   longer, keep the job ID returned and use the existing authorized status/result routes rather
+   than submitting the batch again. Use a permitted completion callback for long jobs. The attachment
+   path is asynchronous, not token streaming; the text-only streaming workflow remains separate.
+
+For other clients, keep `request` and binary `file` unchanged for legacy jobs. For a batch send
+`request` containing a normal job request plus an integer `attachment_count`, then exactly that
+many `files[]` binary parts, all under the **same** multipart field name. Do not mix legacy and batch
+fields. This example uses the original operations and endpoints:
+
+```sh
+curl -X POST "$KHS_URL/v1/file-jobs" \
+  -H "Authorization: Bearer $TEST_CONSUMER_TOKEN" \
+  -H "Idempotency-Key: unique-logical-attachment-turn" \
+  -F 'request={"profile":"document-analysis","input":"Compare these sources and cite discrepancies.","attachment_count":3}' \
+  -F 'files[]=@test.pdf;type=application/pdf' \
+  -F 'files[]=@diagram.png;type=image/png' \
+  -F 'files[]=@sheet.xlsx;type=application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+```
+
+The result of submission is a 202 with one durable job ID. Read
+`GET /v1/file-jobs/{jobId}/inputs` with the same consumer for ordered labels `F1`, `F2`, etc.,
+display names, kinds, byte sizes and SHA-256 digests of the exact inputs. Original binary data is not
+downloadable. Names are labels only; matching basenames are safe. The full ordered manifest and
+request define idempotency for batch submissions. The same key and same batch replay the job;
+different content, metadata or order with that key returns 409. Batch keys and single-file keys have
+separate scopes. Original filenames are retained as job metadata for batches; staged bytes and
+derived files are cleaned separately, so apply the job-retention policy as well.
+
+- Limits: 3 files by default (configurable up to 8, example n8n workflow limited to 3),
+  4 MiB each (configurable up to 10 MiB), 12 MiB combined (configurable up to 32 MiB), plus
+  the request/body framing budget. PDF: max 8 pages per file and max 12 visual inputs overall,
+  including PNG/JPEG. XLSX: macro-free only, up to 8 sheets, 1,000 rows per sheet and 64 columns,
+  bounded archive expansion. A 64 KiB combined budget covers extracted XLSX data and text files.
+- PDF renders every accepted page locally to a bounded PNG, including scans and diagrams.
+  The attached page numbers stay in the generated names. There is no OCR service or external
+  converter. Local render success does not prove Kiro read the pixels or preserved fine print.
+  XLSX includes sheet names, row numbers and cell data; formulas are uncalculated text. Macros
+  and external workbook fetching are unsupported. No XLS, DOCX, PPTX or password-protected files
+  in this batch contract.
+- The profile still exposes only the generated paths through `read_file`; no attachments are
+  forwarded to any new provider or cloud session. The worker requests the configured Kiro model
+  and rejects an observed model warning; this is not independently verified actual model selection.
+  The local preparation process is resource-limited and gets no Kiro credentials; deploy outside
+  of privileged/shared workloads with your own OS isolation, separate from confidential systems.
+- Invalid structure or oversize data is rejected; if decoding in the worker fails, the entire
+  job fails with the attachment ID (e.g. `ATTACHMENT_F2_UNREADABLE`). A successful result uses the
+  built-in schema `{analysis, coverage}`, with `reviewed`, `partial` or `unreadable` and evidence
+  for each ID. Coverage is a model report, not proof; verify citations and don't treat a partial
+  result as complete. The batch does not accept a custom response format. Other job modes do.
+
 ## Configure the service and n8n
 
 1. Apply `kiro-service migrate` (or `uv run alembic upgrade head` for source execution) and

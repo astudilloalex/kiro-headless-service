@@ -317,6 +317,38 @@ does not exist and kiro-cli is absent from PATH. A new release is needed for the
 behavior. The publication workflow verifies a genuinely anonymous pull using fresh Docker
 credentials; it was not dispatched here.
 
+## Mixed-attachment transport and visual acceptance
+
+The default tests distinguish byte transport, local decoding and inference. They verify the mixed
+job's ordered receipt, duplicate basenames, replay versus content change, cancellation cleanup,
+metadata scoping, scanned-page rendering and worksheet rows. The worker integration uses a CLI
+test double; it proves the exact generated input paths and validated response shape, not provider
+inference or actual model selection.
+
+To exercise the Chat Trigger and outbound HTTP Request nodes independently, with n8n 2.45.7
+installed locally and the dedicated test service database configured:
+
+    N8N_TEST_BIN=/path/to/n8n uv run pytest -q tests/test_file_jobs.py::test_n8n_chat_trigger_batch
+
+The test uses loopback only, a temporary n8n user folder, the inactive example workflow, synthetic
+fixtures and a CLI double. If needed, provide N8N_TEST_DATABASE_URL to a **separate, disposable**
+PostgreSQL database for n8n; the default uses n8n's temporary SQLite database. The test submits the
+same repeated inbound field shape as the hosted/embedded client, checks count, order and SHA-256
+against the exact source bytes, and verifies one result returns to the trigger. A trigger test
+does not cover every browser or Chat Hub client. Verify the intended surface separately.
+
+Before enabling visual mode outside a development environment:
+1. Verify the exact CLI, worker profile, model ID and available model selection evidence in an
+   approved test account. Do not treat a 202, a successful exit or lack of a warning as proof.
+2. Send PDF + PNG + XLSX in one chat message. Use unique synthetic evidence in each, including a
+   label that exists only as pixels in the scanned PDF. Require a joint answer with correct IDs,
+   page/sheet citations and all coverage entries. Verify the original SHA-256 receipt first.
+3. Swap only the image evidence under a new idempotency key. Require that the answer and cited
+   visual evidence change as expected. Then repeat with a corrupt-file/absent-file negative and
+   test that text chat with SSE and legacy single-file routes continue to work.
+4. Use the approved environment's privacy and egress controls throughout. The repo tests do not
+   require or use an actual provider credential for batch validation.
+
 ## Repeat the checks
 
 Use a **dedicated disposable database**: the integration fixture truncates service tables.

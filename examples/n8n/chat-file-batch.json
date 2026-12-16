@@ -1,0 +1,618 @@
+{
+  "name": "Kiro Attachment Chat - Bounded Batch",
+  "nodes": [
+    {
+      "parameters": {
+        "public": false,
+        "options": {
+          "responseMode": "lastNode",
+          "allowFileUploads": true,
+          "allowedFilesMimeTypes": "application/pdf,image/png,image/jpeg,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,text/plain,text/markdown,application/json"
+        }
+      },
+      "id": "785436fa-e75f-514c-81e8-e3d0261f8af7",
+      "name": "Attachment Chat",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.5,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "f2620077-c3c9-5ca5-9ebe-aed3b6dff23d"
+    },
+    {
+      "parameters": {
+        "jsCode": "const { json, binary } = $input.first();\nconst files = json.files ?? [];\nconst keys = files.map(file => file.binaryKey);\nif (files.length < 1 || files.length > 3 || !json.chatInput?.trim()) {\n  return [{ json: { route: 0, output: 'Send a question with one to three attachments.' } }];\n}\nif (keys.length !== new Set(keys).size\n    || Object.keys(binary ?? {}).length !== keys.length\n    || keys.some(key => !binary?.[key])) {\n  return [{ json: { route: 0, output: 'Some attachments did not arrive. Please upload them again.' } }];\n}\nreturn [{\n  json: {\n    route: keys.length,\n    request: { profile: 'document-analysis', input: json.chatInput, attachment_count: keys.length },\n    key: 'n8n-attachment-turn-' + $execution.id,\n    receipts: files.map(({fileName, mimeType}) => ({fileName, mimeType})),\n  },\n  binary: Object.fromEntries(keys.map((key, i) => ['upload' + i, binary[key]])),\n}];"
+      },
+      "id": "fcf5bb47-c097-5065-bb5d-cae9cd891e7e",
+      "name": "Validate local attachments",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 4,
+        "output": "={{ $json.route }}"
+      },
+      "id": "9d504c15-0f4f-5577-bd40-a6965259c151",
+      "name": "Route by count",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        480,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{json: {output: $input.first().json.output}}];"
+      },
+      "id": "d8de0744-3eb9-5610-bde9-1b874be55e8f",
+      "name": "Chat response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2000,
+        -320
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 8000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        },
+        "method": "POST",
+        "url": "https://example.invalid/v1/file-jobs",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ $json.key }}"
+            }
+          ]
+        },
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "request",
+              "value": "={{ JSON.stringify($json.request) }}"
+            },
+            {
+              "parameterType": "formBinaryData",
+              "name": "files[]",
+              "inputDataFieldName": "upload0"
+            }
+          ]
+        }
+      },
+      "id": "8725cda6-4025-5614-b2d7-f6907c5d1b7a",
+      "name": "Submit 1 attachments",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 8000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        },
+        "method": "POST",
+        "url": "https://example.invalid/v1/file-jobs",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ $json.key }}"
+            }
+          ]
+        },
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "request",
+              "value": "={{ JSON.stringify($json.request) }}"
+            },
+            {
+              "parameterType": "formBinaryData",
+              "name": "files[]",
+              "inputDataFieldName": "upload0"
+            },
+            {
+              "parameterType": "formBinaryData",
+              "name": "files[]",
+              "inputDataFieldName": "upload1"
+            }
+          ]
+        }
+      },
+      "id": "7f9c6bc3-1f4b-5f47-bad2-614c9afe5a02",
+      "name": "Submit 2 attachments",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 8000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        },
+        "method": "POST",
+        "url": "https://example.invalid/v1/file-jobs",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Idempotency-Key",
+              "value": "={{ $json.key }}"
+            }
+          ]
+        },
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "request",
+              "value": "={{ JSON.stringify($json.request) }}"
+            },
+            {
+              "parameterType": "formBinaryData",
+              "name": "files[]",
+              "inputDataFieldName": "upload0"
+            },
+            {
+              "parameterType": "formBinaryData",
+              "name": "files[]",
+              "inputDataFieldName": "upload1"
+            },
+            {
+              "parameterType": "formBinaryData",
+              "name": "files[]",
+              "inputDataFieldName": "upload2"
+            }
+          ]
+        }
+      },
+      "id": "10054f26-7bf4-598f-9afb-e93b297be51c",
+      "name": "Submit 3 attachments",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const job = $input.first().json;\nreturn [{ json: { jobId: job.id } }];"
+      },
+      "id": "f0e70009-6fb6-5c4d-acbb-042b7902062d",
+      "name": "Remember one job",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 8000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        },
+        "url": "={{ 'https://example.invalid/v1/file-jobs/' + $json.jobId + '/inputs' }}"
+      },
+      "id": "1f6359f8-0577-5306-92af-558b9948aa14",
+      "name": "Read attachment receipt",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1200,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst expected = $('Validate local attachments').first().json.receipts;\nconst received = items.length === 1 && Array.isArray(items[0].json)\n    ? items[0].json : items.map(item => item.json);\nconst valid = received.length === expected.length && received.every((file, i) =>\n    file.id === 'F' + (i + 1) && /^[a-f0-9]{64}$/.test(file.sha256)\n    && file.size > 0 && file.name === expected[i].fileName);\nreturn [{ json: {\n  route: valid ? 1 : 0,\n  output: 'The service receipt did not match the selected attachments. Check the workflow execution.',\n} }];"
+      },
+      "id": "3126b357-b447-5621-853c-d108ebc23cb3",
+      "name": "Verify receipt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 2,
+        "output": "={{ $json.route }}"
+      },
+      "id": "b6fb995f-c97d-51de-aac2-16eb8ed9e567",
+      "name": "Route receipt",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        1680,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 8000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        },
+        "url": "={{ 'https://example.invalid/v1/jobs/' + $('Remember one job').first().json.jobId }}"
+      },
+      "id": "075242af-5059-505a-bf20-157d4670a9b8",
+      "name": "Read job status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1920,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const job = $input.first().json;\nlet route = 0;\nlet output;\nif (job.state === 'SUCCEEDED') route = 1;\nelse if (['FAILED', 'TIMED_OUT', 'CANCELLED'].includes(job.state)) {\n  output = 'Attachment job ' + job.state.toLowerCase() + ': ' + (job.error ?? 'No result') + '.';\n} else if ($runIndex < 21) route = 2;\nelse output = 'Still processing. Job ID: ' + job.id + '. Check the job later before retrying.';\nreturn [{ json: { route, output } }];"
+      },
+      "id": "e9221d2a-abb7-5dde-b46d-17af7f414ec7",
+      "name": "Check for completion",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2160,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 3,
+        "output": "={{ $json.route }}"
+      },
+      "id": "05afe008-14be-50ce-a472-215482c12b4b",
+      "name": "Route job status",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        2400,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 8000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": false
+            }
+          }
+        },
+        "url": "={{ 'https://example.invalid/v1/jobs/' + $('Remember one job').first().json.jobId + '/result' }}"
+      },
+      "id": "a459861b-be1b-52b7-a4a1-7cdeccb3c92a",
+      "name": "Read joint analysis",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2640,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const { data } = $input.first().json;\nconst coverage = Object.entries(data.coverage)\n  .map(([id, file]) => id + ' (' + file.status + '): ' + file.evidence);\nreturn [{ json: { output: data.analysis + '\\n\\nCoverage:\\n' + coverage.join('\\n') } }];"
+      },
+      "id": "46c773c3-397e-579b-92b3-6b8d6ee95966",
+      "name": "Format joint analysis",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 2,
+        "unit": "seconds"
+      },
+      "id": "838280ac-52ef-5bac-848e-c61d8915c45f",
+      "name": "Wait for job",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2620,
+        320
+      ],
+      "webhookId": "142647e6-20eb-5d16-88dd-00326762c395"
+    }
+  ],
+  "connections": {
+    "Attachment Chat": {
+      "main": [
+        [
+          {
+            "node": "Validate local attachments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate local attachments": {
+      "main": [
+        [
+          {
+            "node": "Route by count",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by count": {
+      "main": [
+        [
+          {
+            "node": "Chat response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Submit 1 attachments",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Submit 2 attachments",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Submit 3 attachments",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Submit 1 attachments": {
+      "main": [
+        [
+          {
+            "node": "Remember one job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Submit 2 attachments": {
+      "main": [
+        [
+          {
+            "node": "Remember one job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Submit 3 attachments": {
+      "main": [
+        [
+          {
+            "node": "Remember one job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remember one job": {
+      "main": [
+        [
+          {
+            "node": "Read attachment receipt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read attachment receipt": {
+      "main": [
+        [
+          {
+            "node": "Verify receipt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify receipt": {
+      "main": [
+        [
+          {
+            "node": "Route receipt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route receipt": {
+      "main": [
+        [
+          {
+            "node": "Chat response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read job status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read job status": {
+      "main": [
+        [
+          {
+            "node": "Check for completion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check for completion": {
+      "main": [
+        [
+          {
+            "node": "Route job status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route job status": {
+      "main": [
+        [
+          {
+            "node": "Chat response",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Read joint analysis",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait for job",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for job": {
+      "main": [
+        [
+          {
+            "node": "Read job status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read joint analysis": {
+      "main": [
+        [
+          {
+            "node": "Format joint analysis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format joint analysis": {
+      "main": [
+        [
+          {
+            "node": "Chat response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none",
+    "saveDataErrorExecution": "none",
+    "saveManualExecutions": false
+  }
+}

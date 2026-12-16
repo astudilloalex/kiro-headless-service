@@ -118,7 +118,7 @@ class Store:
         if snapshot.get("chat"):
             operation = CHAT_OPERATION
         if file_data is not None:
-            operation = "file_job"
+            operation = "file_batch" if "file_batch" in request else "file_job"
         hashed = digest(request)
         with (
             prepare_upload(self.settings.file_input_dir, file_data) as pending,
@@ -495,6 +495,13 @@ class Store:
                     )
                 )
             return True
+
+    def input_receipt(self, owner: str, job_id: str) -> list[dict[str, Any]]:
+        with self.db() as db:
+            job = self._job(db, owner, job_id)
+            if job.operation != "file_batch":
+                raise ServiceError("NOT_FOUND", "Batch receipt not found", 404)
+            return cast(list[dict[str, Any]], job.snapshot["request"]["file_batch"])
 
     def events(self, owner: str, job_id: str, after: int, limit: int) -> list[dict[str, Any]]:
         with self.db() as db:

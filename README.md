@@ -259,6 +259,10 @@ description as multipart form data. It is disabled by default. See the
 [n8n setup and sample workflow](docs/n8n.md#send-one-file-as-a-job) for the dedicated
 profile, shared storage and limits. The existing JSON jobs and chat APIs are unchanged.
 
+The same route optionally accepts a batch of repeated files[] parts for one durable job and result.
+See [the n8n attachment workflow](docs/n8n.md#analyze-a-batch-from-the-n8n-chat-trigger) for formats,
+receipt checks, limits and the separate visual acceptance gate.
+
 ## Use Kiro as an n8n AI Agent Chat Model
 
 The standard **OpenAI Chat Model** node can use this service without an OpenAI account or a

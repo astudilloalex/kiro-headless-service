@@ -5,7 +5,7 @@ from typing import Any
 from kiro_headless_service.application.chat import CHAT_INSTRUCTIONS
 from kiro_headless_service.application.contracts import JobRequest
 from kiro_headless_service.application.ports import PersistencePort, PolicyPort
-from kiro_headless_service.domain.model import Consumer, ServiceError
+from kiro_headless_service.domain.model import BatchInput, Consumer, ServiceError
 
 
 class JobService:
@@ -41,6 +41,22 @@ class JobService:
         }
         snapshot = self.policy.snapshot(consumer, data)
         return self.store.submit(consumer, data, snapshot, key, correlation, file_data=content)
+
+    def submit_batch(
+        self,
+        consumer: Consumer,
+        request: JobRequest,
+        key: str | None,
+        correlation: str,
+        attachments: BatchInput,
+    ) -> dict[str, Any]:
+        data = request.model_dump(mode="json", by_alias=True)
+        data["file_batch"] = attachments.manifest
+        data["response_format"] = batch_response_format(attachments.manifest)
+        snapshot = self.policy.snapshot(consumer, data)
+        return self.store.submit(
+            consumer, data, snapshot, key, correlation, file_data=attachments.data
+        )
 
     def submit_chat(
         self, consumer: Consumer, request: JobRequest, key: str | None, correlation: str
@@ -87,3 +103,33 @@ def build_prompt(snapshot: dict[str, Any], history: list[dict[str, Any]]) -> str
             parts.append("Required JSON Schema: " + json.dumps(fmt["schema"]))
     parts.append("Current consumer input:\n" + instruction)
     return "\n\n".join(parts)
+
+
+def batch_response_format(manifest: list[dict[str, Any]]) -> dict[str, Any]:
+    statuses = {
+        "type": "object",
+        "properties": {
+            "status": {"enum": ["reviewed", "partial", "unreadable"]},
+            "evidence": {"type": "string", "minLength": 1, "maxLength": 1000},
+        },
+        "required": ["status", "evidence"],
+        "additionalProperties": False,
+    }
+    ids = [entry["id"] for entry in manifest]
+    return {
+        "type": "json_schema",
+        "schema": {
+            "type": "object",
+            "properties": {
+                "analysis": {"type": "string", "minLength": 1},
+                "coverage": {
+                    "type": "object",
+                    "properties": dict.fromkeys(ids, statuses),
+                    "required": ids,
+                    "additionalProperties": False,
+                },
+            },
+            "required": ["analysis", "coverage"],
+            "additionalProperties": False,
+        },
+    }
