@@ -752,7 +752,8 @@ class Store:
                 live = set(
                     db.scalars(
                         select(Job.id).where(
-                            Job.operation == "file_job", Job.state.not_in(TERMINAL)
+                            Job.operation.in_(("file_job", "file_batch")),
+                            Job.state.not_in(TERMINAL),
                         )
                     )
                 )
