@@ -18,7 +18,7 @@ from sqlalchemy import func, update
 from kiro_headless_service.api.app import create_app
 from kiro_headless_service.api.file_jobs import validate_content
 from kiro_headless_service.application.worker import Runner
-from kiro_headless_service.domain.model import RuntimeFailure, ServiceError
+from kiro_headless_service.domain.model import RuntimeFailure, ServiceError, State
 from kiro_headless_service.infrastructure.config import Profile, Settings
 from kiro_headless_service.infrastructure.runtime import KiroRuntime
 from kiro_headless_service.infrastructure.store import Store
@@ -312,6 +312,35 @@ def test_batch_receipt_idempotency_and_cancel(enabled, store):
         assert len(list(Path(enabled.file_input_dir).glob("*.upload"))) == 1
         assert store.cancel("alice", job)["state"] == "CANCELLED"
         assert not list(Path(enabled.file_input_dir).iterdir())
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("state", [State.QUEUED, State.RUNNING])
+def test_cleanup_preserves_active_file_batch(enabled, store, state):
+    enabled.file_batch_enabled = True
+    store.settings = enabled
+    attachments = [("a.txt", b"first", "text/plain"), ("b.txt", b"second", "text/plain")]
+    with TestClient(create_app(enabled, store)) as client:
+        submitted = upload_batch(client, attachments)
+        assert submitted.status_code == 202, submitted.text
+        job = submitted.json()["id"]
+
+    claim = store.claim("runner:test") if state == State.RUNNING else None
+    assert store.job("alice", job)["state"] == state
+    directory = Path(enabled.file_input_dir)
+    staged = directory / f"{job}.upload"
+    orphan = directory / f"{uuid4()}.upload"
+    orphan.write_bytes(b"orphan")
+
+    store.cleanup()
+
+    assert staged.read_bytes() == b"firstsecond"
+    assert not orphan.exists()
+    if claim:
+        assert store.finish(job, claim["token"], State.SUCCEEDED, {"text": "done"}, [])
+    else:
+        assert store.cancel("alice", job)["state"] == State.CANCELLED
+    assert not staged.exists()
 
 
 def worksheet():
