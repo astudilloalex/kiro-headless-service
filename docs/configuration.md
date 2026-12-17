@@ -21,6 +21,13 @@ All ordinary settings require coordinated API/worker restart. Accepted jobs keep
 | `KHS_MAX_AGENT_BUNDLE_BYTES` (`max_agent_bundle_bytes`) | Maximum aggregate configuration bytes captured at startup | no | `2097152` | minimum=1024, maximum=8388608 | yes |
 | `KHS_KIRO_KEY_REF` (`kiro_key_ref`) | Provider secret reference, resolved by real Runner only | secret available in real Runner | `"env:KIRO_API_KEY"` | See notes | yes |
 | `KHS_TEMP_DIR` (`temp_dir`) | Writable root for disposable execution directories | no | `"/tmp/kiro-service"` | See notes | yes |
+| `KHS_FILE_INPUT_DIR` (`file_input_dir`) | Dedicated shared read/write staging directory. Setting it enables [file jobs](n8n.md#send-one-file-as-a-job) | no | `null` (disabled) | existing absolute directory | yes |
+| `KHS_FILE_INPUT_PROFILE` (`file_input_profile`) | Dedicated file-only profile with read_file and no allow rules | when enabled | `document-analysis` | distinct from default and chat profile | yes |
+| `KHS_MAX_FILE_BYTES` (`max_file_bytes`) | Maximum single upload size in bytes | no | `4194304` | 1–10485760 | yes |
+| `KHS_FILE_BATCH_ENABLED` (`file_batch_enabled`) | Enable repeated file parts on the private file job route | no | false | requires file_input_dir | yes |
+| `KHS_MAX_FILE_BATCH_COUNT` (`max_file_batch_count`) | Maximum files per batch | no | 3 | 1–8 | yes |
+| `KHS_MAX_FILE_BATCH_BYTES` (`max_file_batch_bytes`) | Maximum original binary bytes per batch | no | 12582912 | 1–33554432 | yes |
+| `KHS_FILE_BATCH_VISION_MODEL` (`file_batch_vision_model`) | Exact Kiro model ID for optical batch input; null rejects PDFs/images in batches | no | null | must appear in models and batch enabled | yes |
 | `KHS_REQUIRE_OS_SANDBOX` (`require_os_sandbox`) | Mandatory OS sandbox request; true fails explicitly in this adapter | no | `false` | See notes | yes |
 | `KHS_MODELS` (`models`) | Allowed explicit native-agent/request model IDs; empty permits provider default only | no | `[]` | See notes | yes |
 | `KHS_CHAT_PROFILE` (`chat_profile`) | Profile behind the Chat Completions `kiro` alias; each caller must be authorized for it | no | `"default"` | ID of a configured profile | yes |
@@ -54,7 +61,7 @@ All ordinary settings require coordinated API/worker restart. Accepted jobs keep
 
 Release metadata is not runtime configuration:
 
-- `cli_version=3.8.2` and `agent_engine=v3` come from the packaged release manifest.
+- `cli_version=3.10.3` and `agent_engine=v3` come from the packaged release manifest.
 - `KHS_CLI_VERSION`, `KHS_AGENT_ENGINE`, JSON `cli_version`, and old inline JSON `agents` definitions are rejected.
 - Select a different CI-produced image to change the provider release. Do not mount another CLI over it.
 - Drain queued/running jobs before a release change and restart API/worker together; old snapshots intentionally cannot execute against a different CLI release. Offline caches are version-specific.
@@ -83,7 +90,7 @@ Native configuration rules:
 - Native MCP env/headers use ${ENV_NAME} templates; secrets resolve at execution and are not stored in snapshots. Literal credential headers and credential-like environment values are rejected. Service-configured MCP also supports env:/file: references.
 - Consumers list agent and MCP IDs they may use. A native agent requiring an unauthorized MCP fails; it cannot expand consumer permissions. Inline native MCP definitions must not conflict with another configured server of the same ID.
 - Secret files must be mounted separately and readable by the relevant process. Put the same kiro_key_ref in the common service JSON; only the worker needs the actual provider secret mount. Never store resolved credentials in prompts, resources, MCP arguments or URLs.
-- Every request must fit `max_body_bytes`. Chat Completions also checks `max_chat_input_bytes` for normalized messages and tools, then `max_context_bytes` for the assembled prompt with instructions. Direct jobs and session turns accept up to 128 KiB of JSON-encoded UTF-8 input.
+- JSON requests must fit `max_body_bytes`. Multipart file jobs allow up to `max_file_bytes` more for the file. Chat Completions also checks `max_chat_input_bytes` for normalized messages and tools, then `max_context_bytes` for the assembled prompt with instructions. Direct jobs and session turns accept up to 128 KiB of JSON-encoded UTF-8 input.
 - Metadata allows 4096 JSON characters, schemas allow 32768 JSON characters and requests can select up to 16 unique MCP IDs. Maximum JSON nesting is 64. The service rejects non-finite numbers, NUL and unpaired surrogates.
 - Requested deadline 1–3600s; output 128–8388608 bytes. Effective values clamp to applicable profile/server ceilings. Pagination 1–200 with exclusive nonnegative cursors. Job event SSE connections last at most 30 seconds. Chat Completions HTTP waits (including the queue) use the lesser of the configured profile timeout and server ceiling; see [n8n integration](n8n.md).
 - Results use object-form Draft 2020-12 schemas with local references only; regex keywords are unsupported and format assertion is not promised.

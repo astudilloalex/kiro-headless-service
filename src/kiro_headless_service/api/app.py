@@ -15,6 +15,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from kiro_headless_service.api.chat import register_chat_routes
 from kiro_headless_service.api.chat_models import chat_size_message
+from kiro_headless_service.api.file_jobs import FILE_BODY, AttachmentReceipt, submit_upload
 from kiro_headless_service.api.models import (
     ArtifactView,
     ErrorEnvelope,
@@ -50,6 +51,20 @@ class RequestBoundary:
             requested if re.fullmatch(r"[a-zA-Z0-9._:-]{1,128}", requested) else str(uuid4())
         )
         scope.setdefault("state", {})["correlation_id"] = correlation
+
+        async def correlated_send(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                message["headers"] = [
+                    *message.get("headers", []),
+                    (b"x-correlation-id", correlation.encode()),
+                ]
+            await send(message)
+
+        path = scope["path"].removeprefix(scope.get("root_path", ""))
+        if scope["method"] == "POST" and path == "/v1/file-jobs":
+            # Authenticate first. The multipart reader enforces its own streaming limit.
+            await self.app(scope, receive, correlated_send)
+            return
         chunks = bytearray()
         while True:
             message = await receive()
@@ -57,7 +72,6 @@ class RequestBoundary:
                 return
             chunk = message.get("body", b"")
             if len(chunks) + len(chunk) > self.max_body_bytes:
-                path = scope["path"].removeprefix(scope.get("root_path", ""))
                 detail = (
                     chat_size_message("HTTP body", self.max_body_bytes)
                     if path == "/v1/chat/completions"
@@ -86,14 +100,6 @@ class RequestBoundary:
                 delivered = True
                 return {"type": "http.request", "body": bytes(chunks), "more_body": False}
             return await receive()
-
-        async def correlated_send(message: Message) -> None:
-            if message["type"] == "http.response.start":
-                message["headers"] = [
-                    *message.get("headers", []),
-                    (b"x-correlation-id", correlation.encode()),
-                ]
-            await send(message)
 
         await self.app(scope, bounded_receive, correlated_send)
 
@@ -202,6 +208,28 @@ def create_app(settings: Settings, store: Store | None = None) -> FastAPI:
         job = service.submit(who, body, key, request.state.correlation_id)
         response.headers["Location"] = "/v1/jobs/" + job["id"]
         return job
+
+    @app.post(
+        "/v1/file-jobs",
+        status_code=202,
+        response_model=JobView,
+        tags=["jobs"],
+        responses={415: {"model": ErrorEnvelope}},
+        openapi_extra={"requestBody": FILE_BODY},
+    )
+    async def submit_file(
+        request: Request,
+        response: Response,
+        who: Consumer = auth,
+        key: str | None = key_header,
+    ) -> Any:
+        job = await submit_upload(request, settings, service, who, key)
+        response.headers["Location"] = "/v1/jobs/" + job["id"]
+        return job
+
+    @app.get("/v1/file-jobs/{jobId}/inputs", response_model=list[AttachmentReceipt], tags=["jobs"])
+    def file_job_inputs(jobId: UUID, who: Consumer = auth) -> list[dict[str, Any]]:
+        return store.input_receipt(who.id, str(jobId))
 
     @app.get("/v1/jobs/{jobId}", response_model=JobView, tags=["jobs"])
     def get_job(jobId: UUID, who: Consumer = auth) -> Any:

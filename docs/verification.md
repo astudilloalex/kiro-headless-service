@@ -1,5 +1,23 @@
 # Verification ledger
 
+## Kiro CLI 3.10.3 and n8n uploads (2026-12-15)
+
+The [Linux package checks](https://github.com/astudilloalex/kiro-headless-service/actions/runs/49638717704)
+used pinned stable headless archives on native AMD64 and ARM64. The standard container
+and rootless Podman checks passed. The isolated PostgreSQL suite also passed before
+file jobs were added.
+
+The [n8n workflow test](https://github.com/astudilloalex/kiro-headless-service/actions/runs/49639628856)
+imported the sample into n8n 2.45.7. It submitted a synthetic PNG as multipart data over
+loopback HTTP. The CLI test double checked the bytes and file permission rules in the
+temporary workspace. The test verified the result and cleanup. No provider key was used.
+
+**Pending Validation** — Run a visual inference check with an approved development
+credential and a vision-capable model. Send a synthetic image with a random label
+through the sample workflow. Keep the label out of the prompt and filename.
+Check that the result includes the visible label and that the staged file is gone.
+The 3.8.2 live provider evidence below applies only to that earlier release.
+
 ## Kiro CLI 3.8.2 acceptance (2026-12-06)
 
 The API and worker ran as separate processes against disposable PostgreSQL 19. The worker
@@ -298,6 +316,38 @@ as the default command; running that artifact offline confirmed that /opt/kiro/b
 does not exist and kiro-cli is absent from PATH. A new release is needed for the bootstrap
 behavior. The publication workflow verifies a genuinely anonymous pull using fresh Docker
 credentials; it was not dispatched here.
+
+## Mixed-attachment transport and visual acceptance
+
+The default tests distinguish byte transport, local decoding and inference. They verify the mixed
+job's ordered receipt, duplicate basenames, replay versus content change, cancellation cleanup,
+metadata scoping, scanned-page rendering and worksheet rows. The worker integration uses a CLI
+test double; it proves the exact generated input paths and validated response shape, not provider
+inference or actual model selection.
+
+To exercise the Chat Trigger and outbound HTTP Request nodes independently, with n8n 2.45.7
+installed locally and the dedicated test service database configured:
+
+    N8N_TEST_BIN=/path/to/n8n uv run pytest -q tests/test_file_jobs.py::test_n8n_chat_trigger_batch
+
+The test uses loopback only, a temporary n8n user folder, the inactive example workflow, synthetic
+fixtures and a CLI double. If needed, provide N8N_TEST_DATABASE_URL to a **separate, disposable**
+PostgreSQL database for n8n; the default uses n8n's temporary SQLite database. The test submits the
+same repeated inbound field shape as the hosted/embedded client, checks count, order and SHA-256
+against the exact source bytes, and verifies one result returns to the trigger. A trigger test
+does not cover every browser or Chat Hub client. Verify the intended surface separately.
+
+Before enabling visual mode outside a development environment:
+1. Verify the exact CLI, worker profile, model ID and available model selection evidence in an
+   approved test account. Do not treat a 202, a successful exit or lack of a warning as proof.
+2. Send PDF + PNG + XLSX in one chat message. Use unique synthetic evidence in each, including a
+   label that exists only as pixels in the scanned PDF. Require a joint answer with correct IDs,
+   page/sheet citations and all coverage entries. Verify the original SHA-256 receipt first.
+3. Swap only the image evidence under a new idempotency key. Require that the answer and cited
+   visual evidence change as expected. Then repeat with a corrupt-file/absent-file negative and
+   test that text chat with SSE and legacy single-file routes continue to work.
+4. Use the approved environment's privacy and egress controls throughout. The repo tests do not
+   require or use an actual provider credential for batch validation.
 
 ## Repeat the checks
 

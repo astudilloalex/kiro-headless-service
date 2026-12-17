@@ -30,6 +30,12 @@ class ServiceError(Exception):
         self.code, self.message, self.status = code, message, status
 
 
+@dataclass(frozen=True)
+class BatchInput:
+    manifest: list[dict[str, Any]]
+    data: bytes
+
+
 class RuntimeFailure(Exception):
     def __init__(self, code: str, *, safe_to_retry: bool = False):
         super().__init__(code)

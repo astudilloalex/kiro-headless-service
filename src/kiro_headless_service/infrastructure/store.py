@@ -1,10 +1,11 @@
 import hashlib
 import json
 from datetime import datetime, timedelta
+from pathlib import Path
 from typing import Any, cast
-from uuid import uuid4
+from uuid import UUID, uuid4
 
-from sqlalchemy import create_engine, delete, func, or_, select, text, update
+from sqlalchemy import create_engine, delete, event, func, or_, select, text, update
 from sqlalchemy.orm import Session, sessionmaker
 
 from kiro_headless_service.domain.model import (
@@ -17,6 +18,7 @@ from kiro_headless_service.domain.model import (
     transition,
 )
 from kiro_headless_service.infrastructure.config import Settings
+from kiro_headless_service.infrastructure.file_inputs import discard, prepare_upload
 from kiro_headless_service.infrastructure.tables import (
     ArtifactRow,
     ChatFragment,
@@ -110,12 +112,18 @@ class Store:
         key: str | None,
         correlation: str,
         session_id: str | None = None,
+        file_data: bytes | None = None,
     ) -> dict[str, Any]:
         operation = "job" if session_id is None else "turn:" + session_id
         if snapshot.get("chat"):
             operation = CHAT_OPERATION
+        if file_data is not None:
+            operation = "file_batch" if "file_batch" in request else "file_job"
         hashed = digest(request)
-        with self.db.begin() as db:
+        with (
+            prepare_upload(self.settings.file_input_dir, file_data) as pending,
+            self.db.begin() as db,
+        ):
             now = self._lock(db)
             if key:
                 old = db.scalar(
@@ -203,6 +211,14 @@ class Store:
                 event_count=1,
                 cancel_requested=False,
             )
+            if pending is not None:
+                path = pending.with_name(job.id + ".upload")
+                try:
+                    pending.rename(path)
+                except OSError as exc:
+                    raise ServiceError("FILE_STORAGE_UNAVAILABLE", "Cannot stage", 503) from exc
+                event.listen(db, "after_rollback", lambda _: discard(path), once=True)
+                snapshot["staged_input"] = str(path)
             db.add(job)
             db.flush()
             db.add(Event(job_id=job.id, kind="queued", data={"state": State.QUEUED}))
@@ -241,6 +257,8 @@ class Store:
         result: dict[str, Any] | None = None,
         error: str | None = None,
     ) -> None:
+        if path := job.snapshot.get("staged_input"):
+            event.listen(db, "after_commit", lambda _: discard(Path(path)), once=True)
         transition(job.state, state)
         job.state, job.result, job.error, job.updated_at = state, result, error, now
         job.token, job.lease_until = None, None
@@ -477,6 +495,13 @@ class Store:
                     )
                 )
             return True
+
+    def input_receipt(self, owner: str, job_id: str) -> list[dict[str, Any]]:
+        with self.db() as db:
+            job = self._job(db, owner, job_id)
+            if job.operation != "file_batch":
+                raise ServiceError("NOT_FOUND", "Batch receipt not found", 404)
+            return cast(list[dict[str, Any]], job.snapshot["request"]["file_batch"])
 
     def events(self, owner: str, job_id: str, after: int, limit: int) -> list[dict[str, Any]]:
         with self.db() as db:
@@ -722,6 +747,32 @@ class Store:
     def cleanup(self) -> int:
         with self.db.begin() as db:
             now = self._lock(db)
+            if self.settings.file_input_dir:
+                # Only the final rename occurs under this lock. Preserve all active uploads.
+                live = set(
+                    db.scalars(
+                        select(Job.id).where(
+                            Job.operation.in_(("file_job", "file_batch")),
+                            Job.state.not_in(TERMINAL),
+                        )
+                    )
+                )
+                directory = Path(self.settings.file_input_dir)
+                for path in directory.glob("*.upload"):
+                    try:
+                        identifier = str(UUID(path.stem))
+                    except ValueError:
+                        continue
+                    if path.stem == identifier and identifier not in live:
+                        discard(path)
+                for path in directory.glob("*.pending"):
+                    try:
+                        identifier = str(UUID(path.stem))
+                        age = now.timestamp() - path.stat().st_mtime
+                        if path.stem == identifier and age > 3600:
+                            discard(path)
+                    except (ValueError, FileNotFoundError):
+                        continue
             jobs = db.execute(
                 delete(Job).where(
                     Job.state.in_(TERMINAL),

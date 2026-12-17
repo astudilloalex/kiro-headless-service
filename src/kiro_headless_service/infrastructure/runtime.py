@@ -13,8 +13,10 @@ from kiro_headless_service.application.contracts import bounded_json
 from kiro_headless_service.application.ports import EventSink
 from kiro_headless_service.domain.model import Artifact, RuntimeFailure, RuntimeResult
 from kiro_headless_service.infrastructure.agents import materialize
+from kiro_headless_service.infrastructure.batch_runtime import prepare_inputs
 from kiro_headless_service.infrastructure.chat_stream import ChatTextStream
 from kiro_headless_service.infrastructure.config import secret
+from kiro_headless_service.infrastructure.file_inputs import materialize_input
 from kiro_headless_service.infrastructure.process import supervise
 from kiro_headless_service.infrastructure.release import AGENT_ENGINE, CLI_VERSION
 
@@ -237,6 +239,18 @@ class KiroRuntime:
             root = Path(work)
             home, workspace = root / "home", root / "workspace"
             workspace.mkdir(mode=0o700)
+            allowed: list[str] = []
+            if source := snapshot["request"].get("file_input"):
+                await asyncio.to_thread(materialize_input, snapshot, workspace)
+                allowed = [source["path"]]
+            elif "file_batch" in snapshot["request"]:
+                context, allowed = await prepare_inputs(snapshot, workspace)
+                prompt += context
+                if (
+                    len(prompt.encode()) + len(snapshot["instructions"].encode())
+                    > snapshot["max_context_bytes"]
+                ):
+                    raise RuntimeFailure("CONTEXT_LIMIT")
             agent = materialize(snapshot["native_agent"], workspace)
             agents = workspace / ".kiro" / "agents"
             agents.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -347,6 +361,13 @@ class KiroRuntime:
                         "effect": "allow",
                     }
                 )
+            if allowed:
+                rules.extend(
+                    [
+                        {"capability": "fs_read", "effect": "deny", "exclude": allowed},
+                        {"capability": "fs_read", "effect": "allow", "match": allowed},
+                    ]
+                )
             agent["permissions"] = {"rules": rules}
             agent_path = agents / (agent["name"] + ".json")
             agent_path.write_text(json.dumps(agent))
@@ -372,9 +393,14 @@ class KiroRuntime:
             if snapshot["request"]["effort"]:
                 args += ["--effort", snapshot["request"]["effort"]]
             stderr_tail = bytearray()
+            model_warning = False
 
             def classify_stderr(chunk: bytes) -> None:
+                nonlocal model_warning
                 stderr_tail.extend(chunk)
+                if "file_batch" in snapshot["request"] and snapshot["request"]["model"]:
+                    lines = stderr_tail.lower().splitlines()
+                    model_warning |= any(b"[warn" in line and b"model" in line for line in lines)
                 del stderr_tail[:-8192]
 
             code = await supervise(
@@ -387,6 +413,8 @@ class KiroRuntime:
                 timeout=snapshot["timeout_seconds"],
                 on_stderr=classify_stderr,
             )
+            if model_warning:
+                raise RuntimeFailure("BATCH_MODEL_SELECTION_UNVERIFIED")
             if code == 3:
                 raise RuntimeFailure("MCP_STARTUP_FAILED")
             if code != 0:

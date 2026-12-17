@@ -121,7 +121,7 @@ def chat(prompt, agent):
 
 
 if "--version" in sys.argv:
-    print("kiro-cli 3.8.2")
+    print("kiro-cli 3.10.3")
     sys.exit(0)
 if "--help" in sys.argv:
     print(
@@ -227,6 +227,36 @@ if "scenario:auth" in prompt:
     sys.exit(1)
 
 text = "Runtime reply"
+if "scenario:file" in prompt:
+    path = Path("inputs/source.png")
+    assert str(path) in prompt and path.read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+    assert agent["tools"] == ["read_file"] and not agent["mcpServers"]
+    assert agent["permissions"]["rules"] == [
+        {"capability": "fs_read", "effect": "deny", "exclude": [str(path)]},
+        {"capability": "fs_read", "effect": "allow", "match": [str(path)]},
+    ]
+    text = "File received"
+if "scenario:batch" in prompt:
+    paths = ["inputs/F1-p01.png", "inputs/F2.png", "inputs/F3.jsonl"]
+    assert sys.argv[sys.argv.index("--model") + 1] == "approved-vision-test"
+    assert agent["tools"] == ["read_file"] and not agent["mcpServers"]
+    assert agent["permissions"]["rules"] == [
+        {"capability": "fs_read", "effect": "deny", "exclude": paths},
+        {"capability": "fs_read", "effect": "allow", "match": paths},
+    ]
+    assert all(path in prompt for path in paths)
+    for path in paths[:2]:
+        assert Path(path).read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
+    assert '"cells": ["invoice", 812]' in Path(paths[2]).read_text()
+    text = json.dumps(
+        {
+            "analysis": "Joint synthetic batch",
+            "coverage": {
+                x: {"status": "reviewed", "evidence": "Synthetic fixture"}
+                for x in ["F1", "F2", "F3"]
+            },
+        }
+    )
 if "scenario:proxy-secret" in prompt:
     text = urlsplit(os.environ["HTTPS_PROXY"]).password
 if "scenario:agent" in prompt:
