@@ -549,6 +549,35 @@ async def test_worker_cannot_retry_after_private_fragment(chat_settings, store):
     assert store.claim("other-worker") is None
 
 
+@pytest.mark.parametrize("stream", [False, True])
+async def test_n8n_greeting_with_history_and_workflow_tools(chat_server, stream):
+    client, _ = chat_server
+    history = {
+        "name": "read_history",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "toolCallRef": {"type": "string", "pattern": "^[a-zA-Z0-9_-]{43}$"},
+                "query": {"type": "string"},
+            },
+        },
+    }
+    workflow = {
+        "name": "task_effort_metrics",
+        "parameters": {"type": "object", "properties": {"request": {"type": "string"}}},
+    }
+    tools = [{"type": "function", "function": spec} for spec in (history, workflow)]
+    payload = body("hola", stream=stream, tools=tools)
+    if stream:
+        events = await read_frames(client, payload)
+        check_success(events)
+        assert content(events) == "Chat reply"
+    else:
+        response = await client.post(PATH, headers=ALICE, json=payload)
+        assert response.status_code == 200, response.text
+        assert response.json()["choices"][0]["message"]["content"] == "Chat reply"
+
+
 async def test_captured_n8n_requests_round_trip(chat_server):
     client, _ = chat_server
     fixture = json.loads(

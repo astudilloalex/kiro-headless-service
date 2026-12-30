@@ -253,10 +253,18 @@ and worker. The body and final prompt must still fit their own budgets. Environm
 and bounds are listed in the [configuration reference](configuration.md).
 
 The configured `max_history_messages`, `max_output_bytes`, `max_events` and queue/running
-quotas also apply. Each tool schema is limited to 32768 JSON characters, with bounded depth, local
-references only and no regex keywords. Validation uses the service's existing Draft 2020-12
-schema validation (including schemas emitted by the tested n8n client). Only JSON objects
-are allowed as tool arguments; no success is returned for an unoffered name or invalid args.
+quotas also apply. Each tool schema is limited to 32768 JSON characters, with bounded depth
+and local references only. Chat Completions accepts two exact n8n identifier patterns in
+offered function schemas, `^[a-zA-Z0-9_-]{43}$` for history references and
+`^new:[A-Za-z0-9_-]+$` for temporary plan IDs. The service preserves both constraints
+and validates the returned arguments against the original Draft 2020-12 schema.
+Other patterns and `patternProperties` remain unsupported. Job response schemas
+still reject all regex keywords.
+
+The service validates every offered tool before submitting a chat job, even for a greeting.
+For HTTP 422 with `INVALID_TOOL_SCHEMA`, check the function named in the error message.
+An agent can include built-in tools such as `read_history` even when the user has
+attached no workflow tools. Keep prompts, schemas and credentials out of diagnostic logs.
 
 ## Tool calling protocol
 

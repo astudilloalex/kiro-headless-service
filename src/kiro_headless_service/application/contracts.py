@@ -58,6 +58,37 @@ class StrictModel(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
 
+def _check_keyword(key: str, child: Any, allowed_patterns: frozenset[str]) -> None:
+    if key == "pattern" and isinstance(child, str) and child not in allowed_patterns:
+        raise ValueError("regular-expression schema keywords are not supported")
+    if key == "patternProperties":
+        raise ValueError("regular-expression schema keywords are not supported")
+    if key in {"$ref", "$dynamicRef"} and (not isinstance(child, str) or not child.startswith("#")):
+        raise ValueError("only local JSON Schema references are supported")
+
+
+def validate_json_schema(
+    schema: dict[str, Any], *, allowed_patterns: frozenset[str] = frozenset()
+) -> None:
+    if len(bounded_json(schema)) > 32768:
+        raise ValueError("schema exceeds 32768 characters")
+    try:
+        Draft202012Validator.check_schema(schema)
+    except (SchemaError, RecursionError) as exc:
+        raise ValueError("invalid JSON Schema") from exc
+
+    def check(value: Any) -> None:
+        if isinstance(value, dict):
+            for key, child in value.items():
+                _check_keyword(key, child, allowed_patterns)
+                check(child)
+        elif isinstance(value, list):
+            for child in value:
+                check(child)
+
+    check(schema)
+
+
 class ResponseFormat(StrictModel):
     type: Literal["text", "json", "json_schema"] = "text"
     schema_: dict[str, Any] | None = Field(default=None, alias="schema")
@@ -67,30 +98,7 @@ class ResponseFormat(StrictModel):
         if (self.type == "json_schema") != (self.schema_ is not None):
             raise ValueError("schema is required only for json_schema")
         if self.schema_ is not None:
-            if len(bounded_json(self.schema_)) > 32768:
-                raise ValueError("schema exceeds 32768 characters")
-            try:
-                Draft202012Validator.check_schema(self.schema_)
-            except (SchemaError, RecursionError) as exc:
-                raise ValueError("invalid JSON Schema") from exc
-
-            def check(value: Any) -> None:
-                if isinstance(value, dict):
-                    for key, child in value.items():
-                        if (
-                            key == "pattern" and isinstance(child, str)
-                        ) or key == "patternProperties":
-                            raise ValueError("regular-expression schema keywords are not supported")
-                        if key in {"$ref", "$dynamicRef"} and (
-                            not isinstance(child, str) or not child.startswith("#")
-                        ):
-                            raise ValueError("only local JSON Schema references are supported")
-                        check(child)
-                elif isinstance(value, list):
-                    for child in value:
-                        check(child)
-
-            check(self.schema_)
+            validate_json_schema(self.schema_)
         return self
 
 
