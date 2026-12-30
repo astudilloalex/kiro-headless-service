@@ -6,15 +6,19 @@ from kiro_headless_service.application.chat import decision_format
 from kiro_headless_service.application.contracts import (
     DEFAULT_INPUT_BYTES,
     JobRequest,
-    ResponseFormat,
     StrictModel,
     format_byte_limit,
     parse_json,
+    validate_json_schema,
 )
 from kiro_headless_service.domain.model import ServiceError
 
 FunctionName = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]{1,64}$")]
 CallId = Annotated[str, Field(min_length=1, max_length=128)]
+
+# Only these exact n8n identifier constraints are accepted on chat tools. Keep
+# the original schema intact for argument validation in validated_chat_result.
+_N8N_TOOL_PATTERNS = frozenset({"^[a-zA-Z0-9_-]{43}$", "^new:[A-Za-z0-9_-]+$"})
 
 
 def chat_size_message(budget: str, limit: int) -> str:
@@ -158,13 +162,13 @@ class ChatRequest(StrictModel):
                 raise ServiceError("INVALID_TOOL_SCHEMA", "Duplicate offered function name", 422)
             names.add(spec.name)
             try:
-                ResponseFormat(type="json_schema", schema=spec.parameters)
+                validate_json_schema(spec.parameters, allowed_patterns=_N8N_TOOL_PATTERNS)
                 types = spec.parameters.get("type", "object")
                 if types != "object" and not (isinstance(types, list) and "object" in types):
                     raise ValueError("function parameters must describe a JSON object")
             except (ValueError, RecursionError) as exc:
                 raise ServiceError(
-                    "INVALID_TOOL_SCHEMA", "Invalid or unsupported tool schema", 422
+                    "INVALID_TOOL_SCHEMA", f"Invalid or unsupported tool schema: {spec.name}", 422
                 ) from exc
             tools.append(spec.model_dump(mode="json", exclude_none=True, exclude={"strict"}))
         messages = []
